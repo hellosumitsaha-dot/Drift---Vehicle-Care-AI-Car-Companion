@@ -73,6 +73,7 @@ class _SplashScreenState extends State<SplashScreen>
                 pageBuilder: (context, anim, secAnim) => MainScreen(
                   initialVehicle: userData.vehicle,
                   initialOwner: userData.owner,
+                  allVehicles: userData.allVehicles,
                 ),
                 transitionsBuilder: (context, anim, secAnim, child) {
                   return FadeTransition(opacity: anim, child: child);
@@ -98,6 +99,7 @@ class _SplashScreenState extends State<SplashScreen>
               pageBuilder: (context, anim, secAnim) => MainScreen(
                 initialVehicle: userData.vehicle,
                 initialOwner: userData.owner,
+                allVehicles: userData.allVehicles,
               ),
               transitionsBuilder: (context, anim, secAnim, child) {
                 return FadeTransition(opacity: anim, child: child);

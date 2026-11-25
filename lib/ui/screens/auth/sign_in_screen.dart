@@ -65,6 +65,7 @@ class _SignInScreenState extends State<SignInScreen> {
           pageBuilder: (context, anim, secAnim) => MainScreen(
             initialVehicle: userData.vehicle,
             initialOwner: userData.owner,
+            allVehicles: userData.allVehicles,
           ),
           transitionsBuilder: (context, anim, secAnim, child) {
             return FadeTransition(opacity: anim, child: child);

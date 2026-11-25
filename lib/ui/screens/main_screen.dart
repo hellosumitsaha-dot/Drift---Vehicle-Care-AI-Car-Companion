@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import '../../core/theme/app_colors.dart';
 import '../../core/models/vehicle_model.dart';
+import '../../core/services/auth_service.dart';
+import '../../core/theme/app_colors.dart';
 import '../../data/mock_data.dart';
 import '../widgets/frosted_capsule.dart';
+import '../widgets/quick_modals.dart';
 import 'home/home_screen.dart';
 import 'maintenance/maintenance_screen.dart';
 import 'profile/profile_screen.dart';
@@ -11,11 +13,13 @@ import 'profile/profile_screen.dart';
 class MainScreen extends StatefulWidget {
   final Vehicle? initialVehicle;
   final Owner? initialOwner;
+  final List<Vehicle>? allVehicles;
 
   const MainScreen({
     super.key,
     this.initialVehicle,
     this.initialOwner,
+    this.allVehicles,
   });
 
   @override
@@ -27,16 +31,55 @@ class _MainScreenState extends State<MainScreen> {
 
   late Vehicle _vehicle;
   late Owner _owner;
-  late List<ServiceRecord> _services;
-  late List<FuelRecord> _fuelRecords;
+  List<Vehicle> _vehicles = [];
+  List<ServiceRecord> _services = [];
+  List<FuelRecord> _fuelRecords = [];
 
   @override
   void initState() {
     super.initState();
     _vehicle = widget.initialVehicle ?? MockData.initialVehicle;
     _owner = widget.initialOwner ?? MockData.initialOwner;
+    _vehicles = widget.allVehicles != null && widget.allVehicles!.isNotEmpty
+        ? List.from(widget.allVehicles!)
+        : [_vehicle];
     _services = List.from(MockData.initialServices);
     _fuelRecords = List.from(MockData.initialFuel);
+
+    _loadDataFromCloud();
+  }
+
+  Future<void> _loadDataFromCloud() async {
+    try {
+      // 1. Fetch real vehicles if user has an account
+      final fetchedVehicles = await AuthService.instance.vehicleRepo.fetchVehicles();
+      if (fetchedVehicles.isNotEmpty) {
+        _vehicles = fetchedVehicles;
+        final activeId = await AuthService.instance.vehicleRepo.getActiveVehicleId();
+        _vehicle = _vehicles.firstWhere(
+          (v) => v.id == activeId,
+          orElse: () => _vehicles.first,
+        );
+      }
+
+      // 2. Fetch service records for active vehicle
+      final services = await AuthService.instance.serviceRepo.fetchServices(_vehicle.id);
+      if (services.isNotEmpty) {
+        _services = services;
+      }
+
+      // 3. Fetch fuel records for active vehicle
+      final fuel = await AuthService.instance.fuelRepo.fetchFuelRecords(_vehicle.id);
+      if (fuel.isNotEmpty) {
+        _fuelRecords = fuel;
+      }
+    } catch (e) {
+      debugPrint('MainScreen _loadDataFromCloud notice: $e');
+    } finally {
+      if (mounted) {
+        setState(() {});
+      }
+    }
   }
 
   void _handleTabSelected(int index) {
@@ -48,26 +91,116 @@ class _MainScreenState extends State<MainScreen> {
     }
   }
 
-  void _handleAddService(ServiceRecord record) {
+  Future<void> _handleAddService(ServiceRecord record) async {
     HapticFeedback.mediumImpact();
     setState(() {
       _services.insert(0, record);
     });
+
+    try {
+      final saved = await AuthService.instance.serviceRepo.addService(_vehicle.id, record);
+      if (mounted) {
+        setState(() {
+          final idx = _services.indexOf(record);
+          if (idx != -1) _services[idx] = saved;
+        });
+      }
+    } catch (e) {
+      debugPrint('Supabase save service notice: $e');
+    }
   }
 
-  void _handleAddFuel(FuelRecord record) {
+  Future<void> _handleAddFuel(FuelRecord record) async {
     HapticFeedback.mediumImpact();
+    final updatedVehicle = _vehicle.copyWith(currentOdometer: record.odometerKm, totalKm: record.odometerKm);
     setState(() {
       _fuelRecords.insert(0, record);
-      _vehicle = _vehicle.copyWith(currentOdometer: record.odometerKm);
+      _vehicle = updatedVehicle;
     });
+
+    try {
+      final saved = await AuthService.instance.fuelRepo.addFuelRecord(_vehicle.id, record);
+      await AuthService.instance.vehicleRepo.updateVehicle(updatedVehicle);
+      if (mounted) {
+        setState(() {
+          final idx = _fuelRecords.indexOf(record);
+          if (idx != -1) _fuelRecords[idx] = saved;
+        });
+      }
+    } catch (e) {
+      debugPrint('Supabase save fuel notice: $e');
+    }
   }
 
-  void _handleUpdateOdometer(double newKm) {
+  Future<void> _handleUpdateOdometer(double newKm) async {
     HapticFeedback.mediumImpact();
+    final updatedVehicle = _vehicle.copyWith(currentOdometer: newKm, totalKm: newKm);
     setState(() {
-      _vehicle = _vehicle.copyWith(currentOdometer: newKm);
+      _vehicle = updatedVehicle;
+      final idx = _vehicles.indexWhere((v) => v.id == updatedVehicle.id);
+      if (idx != -1) _vehicles[idx] = updatedVehicle;
     });
+
+    try {
+      await AuthService.instance.vehicleRepo.updateVehicle(updatedVehicle);
+    } catch (e) {
+      debugPrint('Supabase update odometer notice: $e');
+    }
+  }
+
+  Future<void> _handleSwitchVehicle(Vehicle newVehicle) async {
+    HapticFeedback.lightImpact();
+    setState(() {
+      _vehicle = newVehicle;
+    });
+    await AuthService.instance.vehicleRepo.setActiveVehicleId(newVehicle.id);
+
+    // Refresh records for newly selected vehicle
+    try {
+      final srvs = await AuthService.instance.serviceRepo.fetchServices(newVehicle.id);
+      final fuel = await AuthService.instance.fuelRepo.fetchFuelRecords(newVehicle.id);
+      if (mounted) {
+        setState(() {
+          _services = srvs.isNotEmpty ? srvs : List.from(MockData.initialServices);
+          _fuelRecords = fuel.isNotEmpty ? fuel : List.from(MockData.initialFuel);
+        });
+      }
+    } catch (e) {
+      debugPrint('Switch vehicle data notice: $e');
+    }
+  }
+
+  void _handleAddVehiclePrompt() {
+    QuickModals.showAddVehicleDialog(
+      context: context,
+      onAdd: (newVeh) async {
+        HapticFeedback.heavyImpact();
+        try {
+          final created = await AuthService.instance.vehicleRepo.createVehicle(newVeh);
+          setState(() {
+            _vehicles.add(created);
+            _vehicle = created;
+            _services = [];
+            _fuelRecords = [];
+          });
+          if (!mounted) return;
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text('${created.name} added to your garage!'),
+              backgroundColor: AppColors.statusGreen,
+              behavior: SnackBarBehavior.floating,
+            ),
+          );
+        } catch (e) {
+          debugPrint('Add vehicle notice: $e');
+          // Offline fallback
+          setState(() {
+            _vehicles.add(newVeh);
+            _vehicle = newVeh;
+          });
+        }
+      },
+    );
   }
 
   @override
@@ -93,9 +226,12 @@ class _MainScreenState extends State<MainScreen> {
                     owner: _owner,
                     services: _services,
                     fuelRecords: _fuelRecords,
+                    vehicles: _vehicles,
                     onNavigateTab: _handleTabSelected,
                     onAddService: _handleAddService,
                     onAddFuel: _handleAddFuel,
+                    onSwitchVehicle: _handleSwitchVehicle,
+                    onAddVehicle: _handleAddVehiclePrompt,
                   ),
 
                   // 1: Maintenance (Service & Repairs)

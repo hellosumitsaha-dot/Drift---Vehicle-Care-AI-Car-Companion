@@ -110,6 +110,7 @@ class _OnboardingDetailsScreenState extends State<OnboardingDetailsScreen> {
         pageBuilder: (context, anim, secAnim) => MainScreen(
           initialVehicle: updatedVehicle,
           initialOwner: updatedOwner,
+          allVehicles: [updatedVehicle],
         ),
         transitionsBuilder: (context, animation, secAnim, child) {
           return FadeTransition(opacity: animation, child: child);

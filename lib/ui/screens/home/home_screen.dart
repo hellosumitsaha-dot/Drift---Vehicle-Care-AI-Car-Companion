@@ -2,15 +2,19 @@ import 'package:flutter/material.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/models/vehicle_model.dart';
 import '../../widgets/bmw_hero_section.dart';
+import '../../widgets/quick_modals.dart';
 
 class HomeScreen extends StatefulWidget {
   final Vehicle vehicle;
   final Owner owner;
   final List<ServiceRecord> services;
   final List<FuelRecord> fuelRecords;
+  final List<Vehicle>? vehicles;
   final Function(int) onNavigateTab;
   final Function(ServiceRecord) onAddService;
   final Function(FuelRecord) onAddFuel;
+  final Function(Vehicle)? onSwitchVehicle;
+  final VoidCallback? onAddVehicle;
 
   const HomeScreen({
     super.key,
@@ -18,9 +22,12 @@ class HomeScreen extends StatefulWidget {
     required this.owner,
     required this.services,
     required this.fuelRecords,
+    this.vehicles,
     required this.onNavigateTab,
     required this.onAddService,
     required this.onAddFuel,
+    this.onSwitchVehicle,
+    this.onAddVehicle,
   });
 
   @override
@@ -219,20 +226,58 @@ class _HomeScreenState extends State<HomeScreen> {
                   ),
                 ),
 
-                // Vehicle Model in Center
-                Text(
-                  widget.vehicle.name,
-                  style: const TextStyle(
-                    color: AppColors.whitePrimary,
-                    fontSize: 17,
-                    fontWeight: FontWeight.w700,
-                    letterSpacing: -0.2,
+                // Vehicle Model in Center with Multi-Vehicle Switcher
+                InkWell(
+                  onTap: () {
+                    final vehs = widget.vehicles ?? [widget.vehicle];
+                    QuickModals.showVehicleSelectorSheet(
+                      context: context,
+                      vehicles: vehs,
+                      activeVehicle: widget.vehicle,
+                      onSelectVehicle: (v) => widget.onSwitchVehicle?.call(v),
+                      onAddVehicle: () => widget.onAddVehicle?.call(),
+                    );
+                  },
+                  borderRadius: BorderRadius.circular(12),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          widget.vehicle.name,
+                          style: const TextStyle(
+                            color: AppColors.whitePrimary,
+                            fontSize: 17,
+                            fontWeight: FontWeight.w700,
+                            letterSpacing: -0.2,
+                          ),
+                        ),
+                        if ((widget.vehicles?.length ?? 1) > 1) ...[
+                          const SizedBox(width: 4),
+                          const Icon(
+                            Icons.keyboard_arrow_down_rounded,
+                            color: AppColors.whitePrimary,
+                            size: 20,
+                          ),
+                        ],
+                      ],
+                    ),
                   ),
                 ),
 
-                // Car Icon on Right
+                // Car Icon on Right (Opens Vehicle Garage)
                 InkWell(
-                  onTap: () => widget.onNavigateTab(2),
+                  onTap: () {
+                    final vehs = widget.vehicles ?? [widget.vehicle];
+                    QuickModals.showVehicleSelectorSheet(
+                      context: context,
+                      vehicles: vehs,
+                      activeVehicle: widget.vehicle,
+                      onSelectVehicle: (v) => widget.onSwitchVehicle?.call(v),
+                      onAddVehicle: () => widget.onAddVehicle?.call(),
+                    );
+                  },
                   borderRadius: BorderRadius.circular(20),
                   child: const Padding(
                     padding: EdgeInsets.all(8.0),

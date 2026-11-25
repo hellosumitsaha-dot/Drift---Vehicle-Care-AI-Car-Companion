@@ -325,6 +325,47 @@ class _MaintenanceScreenState extends State<MaintenanceScreen> {
 
           const SizedBox(height: 14),
 
+          // Empty state when no service records match
+          if (filteredServices.isEmpty)
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.symmetric(vertical: 36, horizontal: 20),
+              decoration: BoxDecoration(
+                gradient: AppColors.cardGradient,
+                borderRadius: BorderRadius.circular(18),
+                border: Border.all(color: AppColors.surfaceCardBorder),
+              ),
+              child: Column(
+                children: [
+                  const Icon(Icons.build_circle_outlined, color: AppColors.textMuted, size: 40),
+                  const SizedBox(height: 12),
+                  const Text(
+                    'No Service Logs Yet',
+                    style: TextStyle(color: AppColors.textPrimary, fontSize: 15, fontWeight: FontWeight.w700),
+                  ),
+                  const SizedBox(height: 4),
+                  const Text(
+                    'Tap "+ Log" above to record your maintenance or repair entry.',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(color: AppColors.textSecondary, fontSize: 12),
+                  ),
+                  const SizedBox(height: 16),
+                  ElevatedButton.icon(
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: AppColors.whitePrimary,
+                      foregroundColor: AppColors.textDark,
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                    ),
+                    onPressed: () {
+                      QuickModals.showLogServiceDialog(context: context, onSave: widget.onAddService);
+                    },
+                    icon: const Icon(Icons.add_rounded, size: 16),
+                    label: const Text('Log First Service', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13)),
+                  ),
+                ],
+              ),
+            ),
+
           // History Log Cards
           ...filteredServices.map((srv) {
             return Container(
