@@ -10,6 +10,7 @@ class ProfileScreen extends StatelessWidget {
   final Owner owner;
   final List<FuelRecord> fuelRecords;
   final Function(double) onUpdateOdometer;
+  final VoidCallback? onAddVehicle;
 
   const ProfileScreen({
     super.key,
@@ -17,10 +18,70 @@ class ProfileScreen extends StatelessWidget {
     required this.owner,
     required this.fuelRecords,
     required this.onUpdateOdometer,
+    this.onAddVehicle,
   });
 
   @override
   Widget build(BuildContext context) {
+    if (vehicle.isEmpty) {
+      return SingleChildScrollView(
+        physics: const BouncingScrollPhysics(),
+        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 48),
+        child: Center(
+          child: Column(
+            children: [
+              Container(
+                width: 72,
+                height: 72,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: AppColors.surfaceElevated,
+                  border: Border.all(color: AppColors.surfaceCardBorder),
+                ),
+                child: const Icon(Icons.directions_car_outlined, color: AppColors.textMuted, size: 36),
+              ),
+              const SizedBox(height: 20),
+              const Text(
+                'No Vehicle in Garage',
+                style: TextStyle(
+                  color: AppColors.textPrimary,
+                  fontSize: 20,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+              const SizedBox(height: 8),
+              const Text(
+                'Add your car to monitor documents, update odometer, and manage registration information.',
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  color: AppColors.textSecondary,
+                  fontSize: 14,
+                  height: 1.4,
+                ),
+              ),
+              const SizedBox(height: 24),
+              ElevatedButton.icon(
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: AppColors.whitePrimary,
+                  foregroundColor: AppColors.textDark,
+                  padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 14),
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+                ),
+                onPressed: onAddVehicle,
+                icon: const Icon(Icons.add_rounded, size: 18),
+                label: const Text(
+                  'Add Your Car',
+                  style: TextStyle(fontWeight: FontWeight.w700, fontSize: 14),
+                ),
+              ),
+              const SizedBox(height: 48),
+              _buildSignOutSection(context),
+            ],
+          ),
+        ),
+      );
+    }
+
     return SingleChildScrollView(
       physics: const BouncingScrollPhysics(),
       padding: const EdgeInsets.symmetric(horizontal: 20),
@@ -386,45 +447,49 @@ class ProfileScreen extends StatelessWidget {
           const SizedBox(height: 32),
 
           // 6. ACCOUNT ACTIONS & SIGN OUT (Minimal, Studio Dark theme, normal look)
-          InkWell(
-            onTap: () => _handleSignOut(context),
-            borderRadius: BorderRadius.circular(18),
-            child: Container(
-              height: 52,
-              width: double.infinity,
-              decoration: BoxDecoration(
-                color: AppColors.surfaceElevated,
-                borderRadius: BorderRadius.circular(18),
-                border: Border.all(
-                  color: AppColors.surfaceElevatedBorder,
-                  width: 1,
-                ),
-              ),
-              child: const Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  Icon(
-                    Icons.logout_rounded,
-                    color: AppColors.textSecondary,
-                    size: 18,
-                  ),
-                  SizedBox(width: 10),
-                  Text(
-                    'Sign Out of Drift',
-                    style: TextStyle(
-                      color: AppColors.textPrimary,
-                      fontSize: 14,
-                      fontWeight: FontWeight.w600,
-                      letterSpacing: 0.2,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
+          _buildSignOutSection(context),
 
           const SizedBox(height: 120), // Clear bottom capsule
         ],
+      ),
+    );
+  }
+
+  Widget _buildSignOutSection(BuildContext context) {
+    return InkWell(
+      onTap: () => _handleSignOut(context),
+      borderRadius: BorderRadius.circular(18),
+      child: Container(
+        height: 52,
+        width: double.infinity,
+        decoration: BoxDecoration(
+          color: AppColors.surfaceElevated,
+          borderRadius: BorderRadius.circular(18),
+          border: Border.all(
+            color: AppColors.surfaceElevatedBorder,
+            width: 1,
+          ),
+        ),
+        child: const Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Icon(
+              Icons.logout_rounded,
+              color: AppColors.textSecondary,
+              size: 18,
+            ),
+            SizedBox(width: 10),
+            Text(
+              'Sign Out of Drift',
+              style: TextStyle(
+                color: AppColors.textPrimary,
+                fontSize: 14,
+                fontWeight: FontWeight.w600,
+                letterSpacing: 0.2,
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }

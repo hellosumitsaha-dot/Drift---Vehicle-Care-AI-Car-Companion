@@ -3,7 +3,6 @@ import 'package:flutter/services.dart';
 import '../../core/models/vehicle_model.dart';
 import '../../core/services/auth_service.dart';
 import '../../core/theme/app_colors.dart';
-import '../../data/mock_data.dart';
 import '../widgets/frosted_capsule.dart';
 import '../widgets/quick_modals.dart';
 import 'home/home_screen.dart';
@@ -38,13 +37,17 @@ class _MainScreenState extends State<MainScreen> {
   @override
   void initState() {
     super.initState();
-    _vehicle = widget.initialVehicle ?? MockData.initialVehicle;
-    _owner = widget.initialOwner ?? MockData.initialOwner;
+    _vehicle = widget.initialVehicle ??
+        (widget.allVehicles != null && widget.allVehicles!.isNotEmpty
+            ? widget.allVehicles!.first
+            : Vehicle.empty());
+    _owner = widget.initialOwner ??
+        Owner(fullName: 'Car Owner', email: '', phone: '', address: '');
     _vehicles = widget.allVehicles != null && widget.allVehicles!.isNotEmpty
         ? List.from(widget.allVehicles!)
-        : [_vehicle];
-    _services = List.from(MockData.initialServices);
-    _fuelRecords = List.from(MockData.initialFuel);
+        : (_vehicle.isEmpty ? [] : [_vehicle]);
+    _services = [];
+    _fuelRecords = [];
 
     _loadDataFromCloud();
   }
@@ -157,13 +160,15 @@ class _MainScreenState extends State<MainScreen> {
 
     // Refresh records for newly selected vehicle
     try {
-      final srvs = await AuthService.instance.serviceRepo.fetchServices(newVehicle.id);
-      final fuel = await AuthService.instance.fuelRepo.fetchFuelRecords(newVehicle.id);
-      if (mounted) {
-        setState(() {
-          _services = srvs.isNotEmpty ? srvs : List.from(MockData.initialServices);
-          _fuelRecords = fuel.isNotEmpty ? fuel : List.from(MockData.initialFuel);
-        });
+      if (newVehicle.id.isNotEmpty) {
+        final srvs = await AuthService.instance.serviceRepo.fetchServices(newVehicle.id);
+        final fuel = await AuthService.instance.fuelRepo.fetchFuelRecords(newVehicle.id);
+        if (mounted) {
+          setState(() {
+            _services = srvs;
+            _fuelRecords = fuel;
+          });
+        }
       }
     } catch (e) {
       debugPrint('Switch vehicle data notice: $e');
@@ -239,6 +244,7 @@ class _MainScreenState extends State<MainScreen> {
                     vehicle: _vehicle,
                     services: _services,
                     onAddService: _handleAddService,
+                    onAddVehicle: _handleAddVehiclePrompt,
                   ),
 
                   // 2: My Vehicle (Details & Documents)
@@ -247,6 +253,7 @@ class _MainScreenState extends State<MainScreen> {
                     owner: _owner,
                     fuelRecords: _fuelRecords,
                     onUpdateOdometer: _handleUpdateOdometer,
+                    onAddVehicle: _handleAddVehiclePrompt,
                   ),
                 ],
               ),

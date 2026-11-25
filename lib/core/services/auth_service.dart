@@ -9,7 +9,9 @@ import '../repositories/booking_repository.dart';
 import '../repositories/document_repository.dart';
 import '../repositories/fuel_repository.dart';
 import '../repositories/garage_repository.dart';
+import '../repositories/notification_repository.dart';
 import '../repositories/reminder_repository.dart';
+import '../repositories/service_catalog_repository.dart';
 import '../repositories/service_repository.dart';
 import '../repositories/vehicle_repository.dart';
 
@@ -46,6 +48,10 @@ class AuthService {
   late final DocumentRepository documentRepo = SupabaseDocumentRepository();
   late final GarageRepository garageRepo = SupabaseGarageRepository();
   late final BookingRepository bookingRepo = SupabaseBookingRepository();
+  late final ServiceCatalogRepository serviceCatalogRepo = SupabaseServiceCatalogRepository();
+  late final NotificationRepository notificationRepo = SupabaseNotificationRepository();
+
+  User? get currentUser => Supabase.instance.client.auth.currentUser;
 
   /// Initialize Supabase and Google Sign In on app startup
   static Future<void> initialize() async {

@@ -80,6 +80,39 @@ class Vehicle {
   });
 
   bool get isArchived => archivedAt != null;
+  bool get isEmpty => name.isEmpty && registrationNumber.isEmpty;
+
+  factory Vehicle.empty() {
+    return Vehicle(
+      id: '',
+      name: '',
+      make: '',
+      model: '',
+      year: DateTime.now().year,
+      registrationNumber: '',
+      currentOdometer: 0.0,
+      dailyKm: 0.0,
+      totalKm: 0.0,
+      lastOilChangeDate: 'N/A',
+      lastOilChangeKm: 0.0,
+      nextServiceDueDate: 'Pending',
+      nextServiceDueKm: 0.0,
+      tyrePressureFrontPsi: 32.0,
+      tyrePressureRearPsi: 32.0,
+      tyreCondition: 'N/A',
+      batteryHealthPct: 100,
+      warrantyExpiryDate: 'N/A',
+      freeServiceTracking: 'N/A',
+      rcNumber: '',
+      insuranceExpiryDate: 'N/A',
+      insuranceDaysLeft: 0,
+      pucExpiryDate: 'N/A',
+      pucDaysLeft: 0,
+      drivingLicenceNumber: '',
+      drivingLicenceExpiry: '',
+      fastagBalance: 0.0,
+    );
+  }
 
   Vehicle copyWith({
     String? id,

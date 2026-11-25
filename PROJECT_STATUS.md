@@ -90,10 +90,18 @@ Direct inspection of live Supabase project `fnncdxqxspplrcjerocd` via MCP:
 
 - [x] **Phase 1: Audit and Status** (Completed)
 - [x] **Phase 2: Foundation & Data Security** (Completed)
-- [ ] **Phase 3: Garage Management** (Next)
+- [x] **Phase 3: Service Requests, Garage Quotes & Demo Directory (V2)** (Completed)
+  - Zero mock customer data across production screens and models
+  - 6 verified demo garages seeded with `is_demo = true` in Mumbai
+  - 12 standard service catalog items in database
+  - 5-step customer service request wizard with ZERO customer cost entry
+  - Itemized garage quote builder with parts, labour, duration, and 18% GST
+  - Customer quote review, approval, revision request, and rejection flow
+  - In-app notification center modal with unread badge and deep-linking to bookings
+  - Active booking cards on Home and Maintenance tabs with live status tracking
 - [ ] **Phase 4: Customer Experience & Vehicle Passport** (Pending)
 - [ ] **Phase 5: Garage Connect & QR Consent** (Pending)
-- [ ] **Phase 6: Booking Management** (Pending)
+- [ ] **Phase 6: Booking Management (Advanced Calendaring)** (Pending)
 - [ ] **Phase 7: Smart Job Cards & Inspections** (Pending)
 - [ ] **Phase 8: Invoices & UPI Direct Payments** (Pending)
 - [ ] **Phase 9: Realtime Notifications & Local Reminders** (Pending)

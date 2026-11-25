@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import '../../../core/models/vehicle_model.dart';
 import '../../../core/services/auth_service.dart';
 import '../../../core/theme/app_colors.dart';
-import '../../../data/mock_data.dart';
 import '../main_screen.dart';
 
 /// Screen 3: Collects essential basic details (Owner Name, Car Name, RC, Odometer, Fuel Type)
@@ -36,15 +36,10 @@ class _OnboardingDetailsScreenState extends State<OnboardingDetailsScreen> {
   void initState() {
     super.initState();
     _emailController = TextEditingController(text: widget.initialEmail);
-    final defaultName = widget.initialName != null && widget.initialName!.isNotEmpty
-        ? widget.initialName!
-        : MockData.initialOwner.fullName;
-    _nameController = TextEditingController(text: defaultName);
-    _vehicleNameController = TextEditingController(text: MockData.initialVehicle.name);
-    _regController = TextEditingController(text: MockData.initialVehicle.registrationNumber);
-    _odoController = TextEditingController(
-      text: MockData.initialVehicle.currentOdometer.toInt().toString(),
-    );
+    _nameController = TextEditingController(text: widget.initialName ?? '');
+    _vehicleNameController = TextEditingController();
+    _regController = TextEditingController();
+    _odoController = TextEditingController();
   }
 
   @override
@@ -80,17 +75,42 @@ class _OnboardingDetailsScreenState extends State<OnboardingDetailsScreen> {
     setState(() => _isSubmitting = true);
 
     // Build the initialized models with user-provided details
-    final updatedOwner = MockData.initialOwner.copyWith(
+    final updatedOwner = Owner(
       fullName: ownerName,
-      email: widget.initialEmail.isNotEmpty ? widget.initialEmail : MockData.initialOwner.email,
+      email: widget.initialEmail.isNotEmpty ? widget.initialEmail : '',
+      phone: '',
+      address: '',
     );
 
-    final updatedVehicle = MockData.initialVehicle.copyWith(
+    final updatedVehicle = Vehicle(
+      id: '',
       name: vehicleName,
-      registrationNumber: regNum.isNotEmpty ? regNum : MockData.initialVehicle.registrationNumber,
+      make: vehicleName.split(' ').first,
+      model: vehicleName,
+      year: DateTime.now().year,
+      registrationNumber: regNum,
       currentOdometer: odoKm,
+      dailyKm: 0.0,
       totalKm: odoKm,
       fuelType: _selectedFuelType,
+      lastOilChangeDate: 'N/A',
+      lastOilChangeKm: 0.0,
+      nextServiceDueDate: 'Pending',
+      nextServiceDueKm: odoKm + 10000,
+      tyrePressureFrontPsi: 32.0,
+      tyrePressureRearPsi: 32.0,
+      tyreCondition: 'Good',
+      batteryHealthPct: 100,
+      warrantyExpiryDate: 'N/A',
+      freeServiceTracking: 'N/A',
+      rcNumber: regNum,
+      insuranceExpiryDate: 'N/A',
+      insuranceDaysLeft: 0,
+      pucExpiryDate: 'N/A',
+      pucDaysLeft: 0,
+      drivingLicenceNumber: '',
+      drivingLicenceExpiry: '',
+      fastagBalance: 0.0,
     );
 
     // Save profile and vehicle data to Supabase and Local Cache
@@ -101,6 +121,21 @@ class _OnboardingDetailsScreenState extends State<OnboardingDetailsScreen> {
       );
     } catch (e) {
       debugPrint('Onboarding save error: $e');
+      if (!mounted) return;
+      setState(() => _isSubmitting = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Failed to save vehicle: $e'),
+          backgroundColor: AppColors.statusRedBadgeBg,
+          action: SnackBarAction(
+            label: 'Retry',
+            textColor: AppColors.whitePrimary,
+            onPressed: _completeSetupAndEnter,
+          ),
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+      return;
     }
 
     if (!mounted) return;
@@ -211,7 +246,7 @@ class _OnboardingDetailsScreenState extends State<OnboardingDetailsScreen> {
                       _buildInputField(
                         controller: _nameController,
                         label: 'Owner Full Name',
-                        hint: 'e.g. Victor Vance',
+                        hint: 'e.g. John Doe',
                         icon: Icons.person_outline_rounded,
                       ),
 
@@ -221,7 +256,7 @@ class _OnboardingDetailsScreenState extends State<OnboardingDetailsScreen> {
                       _buildInputField(
                         controller: _vehicleNameController,
                         label: 'Car Name & Model',
-                        hint: 'e.g. BMW M340i xDrive',
+                        hint: 'e.g. Honda City, Porsche 911',
                         icon: Icons.directions_car_outlined,
                       ),
 
@@ -231,7 +266,7 @@ class _OnboardingDetailsScreenState extends State<OnboardingDetailsScreen> {
                       _buildInputField(
                         controller: _regController,
                         label: 'Registration Number (RC)',
-                        hint: 'e.g. MH 02 FB 7777',
+                        hint: 'e.g. MH01AB1234',
                         icon: Icons.badge_outlined,
                       ),
 
@@ -241,7 +276,7 @@ class _OnboardingDetailsScreenState extends State<OnboardingDetailsScreen> {
                       _buildInputField(
                         controller: _odoController,
                         label: 'Current Odometer (km)',
-                        hint: 'e.g. 18420',
+                        hint: 'e.g. 15000',
                         icon: Icons.speed_rounded,
                         keyboardType: TextInputType.number,
                       ),

@@ -1,8 +1,14 @@
 import 'package:flutter/material.dart';
-import '../../../core/theme/app_colors.dart';
+import 'package:flutter/services.dart';
+import '../../../core/models/booking_model.dart';
 import '../../../core/models/vehicle_model.dart';
+import '../../../core/services/auth_service.dart';
+import '../../../core/theme/app_colors.dart';
 import '../../widgets/bmw_hero_section.dart';
 import '../../widgets/quick_modals.dart';
+import '../service_request/booking_detail_screen.dart';
+import '../service_request/notifications_sheet.dart';
+import '../service_request/request_service_screen.dart';
 
 class HomeScreen extends StatefulWidget {
   final Vehicle vehicle;
@@ -38,6 +44,39 @@ class _HomeScreenState extends State<HomeScreen> {
   final TextEditingController _searchController = TextEditingController();
   String _searchQuery = '';
   String _selectedFilter = 'All';
+  int _unreadNotificationCount = 0;
+  List<Booking> _activeBookings = [];
+
+  @override
+  void initState() {
+    super.initState();
+    _loadLiveStatus();
+  }
+
+  @override
+  void didUpdateWidget(HomeScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    _loadLiveStatus();
+  }
+
+  Future<void> _loadLiveStatus() async {
+    final userId = AuthService.instance.currentUser?.id;
+    if (userId == null || userId.isEmpty) return;
+    try {
+      final notifs = await AuthService.instance.notificationRepo.fetchNotifications(userId);
+      final bookings = await AuthService.instance.bookingRepo.fetchCustomerBookings(userId);
+      if (mounted) {
+        setState(() {
+          _unreadNotificationCount = notifs.where((n) => !n.isRead).length;
+          _activeBookings = bookings
+              .where((b) => b.status != 'completed' && b.status != 'cancelled' && b.status != 'rejected')
+              .toList();
+        });
+      }
+    } catch (e) {
+      debugPrint('HomeScreen _loadLiveStatus notice: $e');
+    }
+  }
 
   @override
   void dispose() {
@@ -212,17 +251,45 @@ class _HomeScreenState extends State<HomeScreen> {
             child: Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                // Notification Bell
+                // Notification Bell with unread badge
                 InkWell(
-                  onTap: () => widget.onNavigateTab(2),
+                  onTap: () async {
+                    HapticFeedback.lightImpact();
+                    await NotificationsSheet.show(context);
+                    _loadLiveStatus();
+                  },
                   borderRadius: BorderRadius.circular(20),
-                  child: const Padding(
-                    padding: EdgeInsets.all(8.0),
-                    child: Icon(
-                      Icons.notifications_none_rounded,
-                      color: AppColors.whitePrimary,
-                      size: 26,
-                    ),
+                  child: Stack(
+                    clipBehavior: Clip.none,
+                    children: [
+                      const Padding(
+                        padding: EdgeInsets.all(8.0),
+                        child: Icon(
+                          Icons.notifications_none_rounded,
+                          color: AppColors.whitePrimary,
+                          size: 26,
+                        ),
+                      ),
+                      if (_unreadNotificationCount > 0)
+                        Positioned(
+                          top: 6,
+                          right: 6,
+                          child: Container(
+                            width: 9,
+                            height: 9,
+                            decoration: BoxDecoration(
+                              shape: BoxShape.circle,
+                              color: AppColors.statusCyan,
+                              boxShadow: [
+                                BoxShadow(
+                                  color: AppColors.statusCyan.withValues(alpha: 0.8),
+                                  blurRadius: 4,
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                    ],
                   ),
                 ),
 
@@ -245,7 +312,7 @@ class _HomeScreenState extends State<HomeScreen> {
                       mainAxisSize: MainAxisSize.min,
                       children: [
                         Text(
-                          widget.vehicle.name,
+                          widget.vehicle.isEmpty ? 'Your Garage' : widget.vehicle.name,
                           style: const TextStyle(
                             color: AppColors.whitePrimary,
                             fontSize: 17,
@@ -294,11 +361,14 @@ class _HomeScreenState extends State<HomeScreen> {
 
           const SizedBox(height: 10),
 
-          // 2. COMPACT ONE-LINE "Hi, {owner_name}" & CAROUSEL
-          BmwHeroSection(
-            vehicleName: widget.vehicle.name,
-            ownerName: widget.owner.fullName,
-          ),
+          // 2. HERO SECTION OR EMPTY GARAGE
+          if (widget.vehicle.isEmpty)
+            _buildEmptyGarageBanner(context)
+          else
+            BmwHeroSection(
+              vehicleName: widget.vehicle.name,
+              ownerName: widget.owner.fullName,
+            ),
 
           const SizedBox(height: 18),
 
@@ -378,7 +448,17 @@ class _HomeScreenState extends State<HomeScreen> {
           if (isSearching) ...[
             _buildSearchResultsView(searchResults),
           ] else ...[
-            // 4A. DOCUMENTS & EXPIRY ALERTS PREVIEW (Adjusted spacing directly below Search Bar)
+            // 4A. ACTIVE SERVICE REQUEST BANNER
+            if (_activeBookings.isNotEmpty) ...[
+              _buildActiveBookingsBanner(context),
+              const SizedBox(height: 16),
+            ],
+
+            // 4B. QUICK ACTION: REQUEST SERVICE
+            _buildRequestServiceBanner(context),
+            const SizedBox(height: 22),
+
+            // 4C. DOCUMENTS & EXPIRY ALERTS PREVIEW (Adjusted spacing directly below Search Bar)
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
@@ -763,6 +843,257 @@ class _HomeScreenState extends State<HomeScreen> {
           ),
         ),
       ],
+    );
+  }
+  Widget _buildEmptyGarageBanner(BuildContext context) {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 28),
+      decoration: BoxDecoration(
+        gradient: AppColors.cardGradient,
+        borderRadius: BorderRadius.circular(24),
+        border: Border.all(color: AppColors.surfaceCardBorder),
+      ),
+      child: Column(
+        children: [
+          Container(
+            width: 58,
+            height: 58,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              color: AppColors.surfaceElevated,
+              border: Border.all(color: AppColors.surfaceCardBorder),
+            ),
+            child: const Icon(Icons.directions_car_outlined, color: AppColors.textMuted, size: 28),
+          ),
+          const SizedBox(height: 14),
+          const Text(
+            'Your Garage is Empty',
+            style: TextStyle(
+              color: AppColors.textPrimary,
+              fontSize: 18,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+          const SizedBox(height: 6),
+          const Text(
+            'Add your vehicle to request service quotes from verified garages, monitor documents, and manage maintenance.',
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              color: AppColors.textSecondary,
+              fontSize: 13,
+              height: 1.4,
+            ),
+          ),
+          const SizedBox(height: 18),
+          ElevatedButton.icon(
+            style: ElevatedButton.styleFrom(
+              backgroundColor: AppColors.whitePrimary,
+              foregroundColor: AppColors.textDark,
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+              padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
+            ),
+            onPressed: () => widget.onAddVehicle?.call(),
+            icon: const Icon(Icons.add_rounded, size: 16),
+            label: const Text(
+              'Add Your First Car',
+              style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildRequestServiceBanner(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.all(18),
+      decoration: BoxDecoration(
+        gradient: AppColors.cardGradient,
+        borderRadius: BorderRadius.circular(22),
+        border: Border.all(color: AppColors.surfaceCardBorder, width: 1),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.25),
+            blurRadius: 12,
+            offset: const Offset(0, 4),
+          ),
+        ],
+      ),
+      child: Row(
+        children: [
+          Container(
+            width: 46,
+            height: 46,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              color: AppColors.surfaceElevated,
+              border: Border.all(color: AppColors.surfaceElevatedBorder),
+            ),
+            child: const Icon(Icons.build_rounded, color: AppColors.whitePrimary, size: 20),
+          ),
+          const SizedBox(width: 14),
+          const Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Request a Service',
+                  style: TextStyle(
+                    color: AppColors.textPrimary,
+                    fontSize: 15,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                SizedBox(height: 3),
+                Text(
+                  'Verified Drift garages provide quotes • No customer pricing',
+                  style: TextStyle(
+                    color: AppColors.textSecondary,
+                    fontSize: 11.5,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 8),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(
+              backgroundColor: AppColors.whitePrimary,
+              foregroundColor: AppColors.textDark,
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+              minimumSize: Size.zero,
+            ),
+            onPressed: () async {
+              HapticFeedback.lightImpact();
+              if (widget.vehicle.isEmpty) {
+                widget.onAddVehicle?.call();
+                return;
+              }
+              await Navigator.push(
+                context,
+                MaterialPageRoute(
+                  builder: (_) => RequestServiceScreen(initialVehicle: widget.vehicle),
+                ),
+              );
+              _loadLiveStatus();
+            },
+            child: const Text(
+              'Request',
+              style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildActiveBookingsBanner(BuildContext context) {
+    final b = _activeBookings.first;
+    final isQuoted = b.quoteStatus == 'sent' && b.activeEstimate != null;
+    final isConfirmed = b.status == 'confirmed' || b.quoteStatus == 'approved';
+
+    final Color color = isQuoted
+        ? AppColors.statusCyan
+        : isConfirmed
+            ? AppColors.statusGreen
+            : AppColors.statusAmber;
+
+    final String statusText = isQuoted
+        ? 'Quote Received: ₹${b.activeEstimate!.total.toStringAsFixed(0)} • Review Now'
+        : isConfirmed
+            ? 'Confirmed • Appointment Scheduled'
+            : 'Service Requested • Awaiting Quote';
+
+    return Container(
+      decoration: BoxDecoration(
+        gradient: AppColors.cardGradient,
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(
+          color: isQuoted ? AppColors.statusCyan.withValues(alpha: 0.5) : AppColors.surfaceCardBorder,
+          width: isQuoted ? 1.4 : 1,
+        ),
+      ),
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          borderRadius: BorderRadius.circular(20),
+          onTap: () async {
+            HapticFeedback.lightImpact();
+            await Navigator.push(
+              context,
+              MaterialPageRoute(builder: (_) => BookingDetailScreen(booking: b)),
+            );
+            _loadLiveStatus();
+          },
+          child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: Row(
+              children: [
+                Container(
+                  padding: const EdgeInsets.all(10),
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: color.withValues(alpha: 0.15),
+                    border: Border.all(color: color.withValues(alpha: 0.3)),
+                  ),
+                  child: Icon(
+                    isQuoted ? Icons.receipt_long_rounded : Icons.pending_actions_rounded,
+                    color: color,
+                    size: 20,
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          Flexible(
+                            child: Text(
+                              b.garageName ?? 'Drift Partner Garage',
+                              style: const TextStyle(
+                                color: AppColors.textPrimary,
+                                fontSize: 13.5,
+                                fontWeight: FontWeight.w700,
+                              ),
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
+                          if (b.garageIsDemo) ...[
+                            const SizedBox(width: 5),
+                            Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
+                              decoration: BoxDecoration(
+                                color: AppColors.statusAmber.withValues(alpha: 0.15),
+                                borderRadius: BorderRadius.circular(4),
+                                border: Border.all(color: AppColors.statusAmber, width: 0.7),
+                              ),
+                              child: const Text('DEMO', style: TextStyle(color: AppColors.statusAmber, fontSize: 8.5, fontWeight: FontWeight.w800)),
+                            ),
+                          ],
+                        ],
+                      ),
+                      const SizedBox(height: 3),
+                      Text(
+                        statusText,
+                        style: TextStyle(
+                          color: color,
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                Icon(Icons.arrow_forward_ios_rounded, color: color, size: 12),
+              ],
+            ),
+          ),
+        ),
+      ),
     );
   }
 }
