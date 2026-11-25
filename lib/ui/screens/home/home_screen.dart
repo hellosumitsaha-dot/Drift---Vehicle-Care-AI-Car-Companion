@@ -1,0 +1,743 @@
+import 'package:flutter/material.dart';
+import '../../../core/theme/app_colors.dart';
+import '../../../core/models/vehicle_model.dart';
+import '../../widgets/bmw_hero_section.dart';
+
+class HomeScreen extends StatefulWidget {
+  final Vehicle vehicle;
+  final Owner owner;
+  final List<ServiceRecord> services;
+  final List<FuelRecord> fuelRecords;
+  final Function(int) onNavigateTab;
+  final Function(ServiceRecord) onAddService;
+  final Function(FuelRecord) onAddFuel;
+
+  const HomeScreen({
+    super.key,
+    required this.vehicle,
+    required this.owner,
+    required this.services,
+    required this.fuelRecords,
+    required this.onNavigateTab,
+    required this.onAddService,
+    required this.onAddFuel,
+  });
+
+  @override
+  State<HomeScreen> createState() => _HomeScreenState();
+}
+
+class _HomeScreenState extends State<HomeScreen> {
+  final TextEditingController _searchController = TextEditingController();
+  String _searchQuery = '';
+  String _selectedFilter = 'All';
+
+  @override
+  void dispose() {
+    _searchController.dispose();
+    super.dispose();
+  }
+
+  List<_SearchItem> _buildSearchIndex() {
+    final List<_SearchItem> items = [];
+
+    // 1. Services & Maintenance records
+    for (final srv in widget.services) {
+      items.add(_SearchItem(
+        title: srv.title,
+        subtitle: '${srv.serviceDate} • ₹${srv.costAmount.toStringAsFixed(0)} • ${srv.serviceCentreName}',
+        category: 'Services',
+        categoryColor: AppColors.whitePrimary,
+        icon: Icons.build_circle_outlined,
+        searchBlob: '${srv.title} ${srv.serviceCentreName} ${srv.category} ${srv.notes} ${srv.mileageKm}',
+        onTap: () => widget.onNavigateTab(1),
+      ));
+    }
+
+    // 2. Official Documents & Legal
+    items.add(_SearchItem(
+      title: 'Car Insurance Policy',
+      subtitle: 'Expires ${widget.vehicle.insuranceExpiryDate} • ${widget.vehicle.insuranceDaysLeft} Days Left',
+      category: 'Docs',
+      categoryColor: AppColors.statusGreen,
+      icon: Icons.verified_user_outlined,
+      searchBlob: 'insurance car policy validity expiry coverage hdfc ergo bajaj',
+      onTap: () => widget.onNavigateTab(2),
+    ));
+
+    items.add(_SearchItem(
+      title: 'PUC Certificate',
+      subtitle: 'Expires ${widget.vehicle.pucExpiryDate} • ${widget.vehicle.pucDaysLeft} Days Left',
+      category: 'Docs',
+      categoryColor: AppColors.statusAmber,
+      icon: Icons.eco_outlined,
+      searchBlob: 'puc pollution emission certificate valid test green',
+      onTap: () => widget.onNavigateTab(2),
+    ));
+
+    items.add(_SearchItem(
+      title: 'Vehicle Registration (RC)',
+      subtitle: 'RC: ${widget.vehicle.rcNumber} • Verified Active',
+      category: 'Docs',
+      categoryColor: AppColors.statusCyan,
+      icon: Icons.badge_outlined,
+      searchBlob: 'rc registration number vehicle plate owner identity maharashtra',
+      onTap: () => widget.onNavigateTab(2),
+    ));
+
+    items.add(_SearchItem(
+      title: 'FASTag Electronic Toll',
+      subtitle: 'Balance: ₹${widget.vehicle.fastagBalance.toStringAsFixed(0)} • Linked Active',
+      category: 'Docs',
+      categoryColor: AppColors.statusGreen,
+      icon: Icons.toll_outlined,
+      searchBlob: 'fastag toll electronic rfid balance recharge highway',
+      onTap: () => widget.onNavigateTab(2),
+    ));
+
+    items.add(_SearchItem(
+      title: 'Driving Licence',
+      subtitle: 'Licence: ${widget.vehicle.drivingLicenceNumber} • Exp: ${widget.vehicle.drivingLicenceExpiry}',
+      category: 'Docs',
+      categoryColor: AppColors.statusPurple,
+      icon: Icons.credit_card_outlined,
+      searchBlob: 'driving licence dl permit rto transport driver identity',
+      onTap: () => widget.onNavigateTab(2),
+    ));
+
+    // 3. Fuel Logs
+    for (final fuel in widget.fuelRecords) {
+      items.add(_SearchItem(
+        title: '${fuel.fuelStation} Refill',
+        subtitle: '${fuel.fuelDate} • ${fuel.quantityLiters}L @ ₹${fuel.pricePerLiter}/L (₹${fuel.totalCost.toStringAsFixed(0)})',
+        category: 'Fuel',
+        categoryColor: AppColors.statusAmber,
+        icon: Icons.local_gas_station_rounded,
+        searchBlob: 'fuel petrol gas refill ${fuel.fuelStation} ${fuel.fuelDate} ${fuel.odometerKm} shell bpcl hpcl iocl',
+        onTap: () => widget.onNavigateTab(2),
+      ));
+    }
+
+    // 4. Vehicle Specs & Health Telemetry
+    items.add(_SearchItem(
+      title: 'Engine Oil & Synthetic Filter',
+      subtitle: 'Last: ${widget.vehicle.lastOilChangeDate} (15.2k km) • Due: ${widget.vehicle.nextServiceDueDate}',
+      category: 'Specs',
+      categoryColor: AppColors.statusCyan,
+      icon: Icons.oil_barrel_outlined,
+      searchBlob: 'engine oil synthetic 0w-30 filter castrol edge microfilter service due',
+      onTap: () => widget.onNavigateTab(1),
+    ));
+
+    items.add(_SearchItem(
+      title: 'Tyre Pressure & Tread Condition',
+      subtitle: 'Front: ${widget.vehicle.tyrePressureFrontPsi} PSI • Rear: ${widget.vehicle.tyrePressureRearPsi} PSI • ${widget.vehicle.tyreCondition}',
+      category: 'Specs',
+      categoryColor: AppColors.statusCyan,
+      icon: Icons.tire_repair_rounded,
+      searchBlob: 'tyre tire pressure psi front rear tread depth michelin pilot sport 4s',
+      onTap: () => widget.onNavigateTab(1),
+    ));
+
+    items.add(_SearchItem(
+      title: 'Battery Health Status',
+      subtitle: '${widget.vehicle.batteryHealthPct}% Optimal Health • Voltage 12.8V',
+      category: 'Specs',
+      categoryColor: AppColors.statusGreen,
+      icon: Icons.battery_charging_full_rounded,
+      searchBlob: 'battery health voltage charge power electric starter alternator agm',
+      onTap: () => widget.onNavigateTab(1),
+    ));
+
+    items.add(_SearchItem(
+      title: 'BSI+ Service Package & Warranty',
+      subtitle: '${widget.vehicle.freeServiceTracking} • Warranty to ${widget.vehicle.warrantyExpiryDate}',
+      category: 'Specs',
+      categoryColor: AppColors.whitePrimary,
+      icon: Icons.verified_outlined,
+      searchBlob: 'warranty bsi service package maintenance free bmw infinity motors plan',
+      onTap: () => widget.onNavigateTab(1),
+    ));
+
+    items.add(_SearchItem(
+      title: 'Odometer & Daily Tracking',
+      subtitle: 'Odometer: ${widget.vehicle.currentOdometer.toStringAsFixed(0)} km • Daily Avg: ${widget.vehicle.dailyKm} km',
+      category: 'Specs',
+      categoryColor: AppColors.whitePrimary,
+      icon: Icons.speed_rounded,
+      searchBlob: 'odometer mileage km distance speedometer tracking tracking speed',
+      onTap: () => widget.onNavigateTab(2),
+    ));
+
+    return items;
+  }
+
+  List<_SearchItem> _getFilteredResults() {
+    final query = _searchQuery.toLowerCase().trim();
+    if (query.isEmpty) return [];
+
+    final all = _buildSearchIndex();
+    return all.where((item) {
+      final matchesQuery = item.title.toLowerCase().contains(query) ||
+          item.subtitle.toLowerCase().contains(query) ||
+          item.searchBlob.toLowerCase().contains(query);
+      final matchesFilter = _selectedFilter == 'All' || item.category == _selectedFilter;
+      return matchesQuery && matchesFilter;
+    }).toList();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final isSearching = _searchQuery.isNotEmpty;
+    final searchResults = _getFilteredResults();
+
+    return SingleChildScrollView(
+      physics: const BouncingScrollPhysics(),
+      padding: const EdgeInsets.symmetric(horizontal: 20),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const SizedBox(height: 14),
+
+          // 1. BMW MINIMALIST TOP APP BAR (Bell • Vehicle Model • Car Garage)
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 2),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                // Notification Bell
+                InkWell(
+                  onTap: () => widget.onNavigateTab(2),
+                  borderRadius: BorderRadius.circular(20),
+                  child: const Padding(
+                    padding: EdgeInsets.all(8.0),
+                    child: Icon(
+                      Icons.notifications_none_rounded,
+                      color: AppColors.whitePrimary,
+                      size: 26,
+                    ),
+                  ),
+                ),
+
+                // Vehicle Model in Center
+                Text(
+                  widget.vehicle.name,
+                  style: const TextStyle(
+                    color: AppColors.whitePrimary,
+                    fontSize: 17,
+                    fontWeight: FontWeight.w700,
+                    letterSpacing: -0.2,
+                  ),
+                ),
+
+                // Car Icon on Right
+                InkWell(
+                  onTap: () => widget.onNavigateTab(2),
+                  borderRadius: BorderRadius.circular(20),
+                  child: const Padding(
+                    padding: EdgeInsets.all(8.0),
+                    child: Icon(
+                      Icons.directions_car_outlined,
+                      color: AppColors.whitePrimary,
+                      size: 26,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+
+          const SizedBox(height: 10),
+
+          // 2. COMPACT ONE-LINE "Hi, {owner_name}" & CAROUSEL
+          BmwHeroSection(
+            vehicleName: widget.vehicle.name,
+            ownerName: widget.owner.fullName,
+          ),
+
+          const SizedBox(height: 18),
+
+          // 3. INTERACTIVE GENERAL SEARCH BAR (App-Wide Search)
+          Container(
+            height: 52,
+            padding: const EdgeInsets.symmetric(horizontal: 14),
+            decoration: BoxDecoration(
+              gradient: AppColors.cardGradient,
+              borderRadius: BorderRadius.circular(26),
+              border: Border.all(
+                color: isSearching ? AppColors.whitePrimary : AppColors.surfaceCardBorder,
+                width: isSearching ? 1.4 : 1.0,
+              ),
+              boxShadow: [
+                BoxShadow(
+                  color: Colors.black.withValues(alpha: 0.25),
+                  blurRadius: 10,
+                  offset: const Offset(0, 3),
+                ),
+              ],
+            ),
+            child: Row(
+              children: [
+                const Icon(
+                  Icons.search_rounded,
+                  color: AppColors.textSecondary,
+                  size: 20,
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: TextField(
+                    controller: _searchController,
+                    onChanged: (val) {
+                      setState(() {
+                        _searchQuery = val;
+                      });
+                    },
+                    style: const TextStyle(
+                      color: AppColors.whitePrimary,
+                      fontSize: 14,
+                      fontWeight: FontWeight.w500,
+                    ),
+                    cursorColor: AppColors.whitePrimary,
+                    decoration: const InputDecoration(
+                      hintText: 'Search services, docs, fuel, specs...',
+                      hintStyle: TextStyle(
+                        color: AppColors.textMuted,
+                        fontSize: 13,
+                        fontWeight: FontWeight.w400,
+                      ),
+                      border: InputBorder.none,
+                      isDense: true,
+                      contentPadding: EdgeInsets.zero,
+                    ),
+                  ),
+                ),
+                if (isSearching)
+                  IconButton(
+                    icon: const Icon(Icons.close_rounded, color: AppColors.textSecondary, size: 19),
+                    padding: EdgeInsets.zero,
+                    constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
+                    onPressed: () {
+                      _searchController.clear();
+                      setState(() {
+                        _searchQuery = '';
+                      });
+                    },
+                  ),
+              ],
+            ),
+          ),
+
+          const SizedBox(height: 22),
+
+          // 4. EITHER LIVE SEARCH RESULTS OR NORMAL CONTENT
+          if (isSearching) ...[
+            _buildSearchResultsView(searchResults),
+          ] else ...[
+            // 4A. DOCUMENTS & EXPIRY ALERTS PREVIEW (Adjusted spacing directly below Search Bar)
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                const Text(
+                  'Documents & Expiry Alerts',
+                  style: TextStyle(
+                    color: AppColors.textPrimary,
+                    fontSize: 18,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                InkWell(
+                  onTap: () => widget.onNavigateTab(2),
+                  child: const Text(
+                    'Manage',
+                    style: TextStyle(
+                      color: AppColors.whitePrimary,
+                      fontSize: 12,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 12),
+
+            Container(
+              padding: const EdgeInsets.all(18),
+              decoration: BoxDecoration(
+                gradient: AppColors.cardGradient,
+                borderRadius: BorderRadius.circular(22),
+                border: Border.all(color: AppColors.surfaceCardBorder, width: 1),
+                boxShadow: [
+                  BoxShadow(
+                    color: Colors.black.withValues(alpha: 0.25),
+                    blurRadius: 14,
+                    offset: const Offset(0, 4),
+                  ),
+                ],
+              ),
+              child: Column(
+                children: [
+                  _buildDocRow('Car Insurance', widget.vehicle.insuranceExpiryDate, '${widget.vehicle.insuranceDaysLeft} Days Left', AppColors.statusGreenBadgeBg, AppColors.statusGreen),
+                  const Divider(color: AppColors.surfaceCardBorder, height: 20),
+                  _buildDocRow('PUC Certificate', widget.vehicle.pucExpiryDate, '${widget.vehicle.pucDaysLeft} Days Left', AppColors.statusAmberBadgeBg, AppColors.statusAmber),
+                  const Divider(color: AppColors.surfaceCardBorder, height: 20),
+                  _buildDocRow('Vehicle RC', widget.vehicle.rcNumber, 'Verified', AppColors.surfaceElevated, AppColors.whitePrimary),
+                  const Divider(color: AppColors.surfaceCardBorder, height: 20),
+                  _buildDocRow('FASTag Balance', '₹ ${widget.vehicle.fastagBalance.toStringAsFixed(0)}', 'Active', AppColors.statusGreenBadgeBg, AppColors.statusGreen),
+                ],
+              ),
+            ),
+
+            const SizedBox(height: 24),
+
+            // 4B. RECENT ACTIVITIES FEED
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                const Text(
+                  'Recent Activities',
+                  style: TextStyle(
+                    color: AppColors.textPrimary,
+                    fontSize: 18,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                InkWell(
+                  onTap: () => widget.onNavigateTab(1),
+                  child: const Text(
+                    'See all',
+                    style: TextStyle(
+                      color: AppColors.whitePrimary,
+                      fontSize: 12,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 12),
+
+            ...widget.services.take(3).map((srv) {
+              return Container(
+                margin: const EdgeInsets.only(bottom: 12),
+                padding: const EdgeInsets.all(14),
+                decoration: BoxDecoration(
+                  gradient: AppColors.cardGradient,
+                  borderRadius: BorderRadius.circular(16),
+                  border: Border.all(color: AppColors.surfaceCardBorder, width: 1),
+                ),
+                child: Row(
+                  children: [
+                    Container(
+                      width: 40,
+                      height: 40,
+                      decoration: BoxDecoration(
+                        color: AppColors.surfaceElevated,
+                        shape: BoxShape.circle,
+                        border: Border.all(color: AppColors.surfaceElevatedBorder, width: 1),
+                      ),
+                      child: const Icon(Icons.build_rounded, color: AppColors.whitePrimary, size: 18),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            srv.title,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              color: AppColors.textPrimary,
+                              fontSize: 13,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            '${srv.serviceDate} • ${srv.serviceCentreName}',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              color: AppColors.textSecondary,
+                              fontSize: 11,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    Column(
+                      crossAxisAlignment: CrossAxisAlignment.end,
+                      children: [
+                        Text(
+                          '₹ ${srv.costAmount.toStringAsFixed(0)}',
+                          style: const TextStyle(
+                            color: AppColors.whitePrimary,
+                            fontSize: 13,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                        const SizedBox(height: 2),
+                        const Text(
+                          'Completed',
+                          style: TextStyle(
+                            color: AppColors.textMuted,
+                            fontSize: 10,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              );
+            }),
+          ],
+
+          const SizedBox(height: 120), // Clearance for bottom fixed frosted capsule
+        ],
+      ),
+    );
+  }
+
+  // LIVE SEARCH RESULTS WIDGET
+  Widget _buildSearchResultsView(List<_SearchItem> results) {
+    final categories = ['All', 'Services', 'Docs', 'Fuel', 'Specs'];
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        // Category Filter Chips Row
+        SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          physics: const BouncingScrollPhysics(),
+          child: Row(
+            children: categories.map((cat) {
+              final isSelected = _selectedFilter == cat;
+              return Padding(
+                padding: const EdgeInsets.only(right: 8),
+                child: InkWell(
+                  onTap: () {
+                    setState(() {
+                      _selectedFilter = cat;
+                    });
+                  },
+                  borderRadius: BorderRadius.circular(20),
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+                    decoration: BoxDecoration(
+                      color: isSelected ? AppColors.whitePrimary : AppColors.surfaceElevated,
+                      borderRadius: BorderRadius.circular(20),
+                      border: Border.all(
+                        color: isSelected ? AppColors.whitePrimary : AppColors.surfaceElevatedBorder,
+                        width: 1,
+                      ),
+                    ),
+                    child: Text(
+                      cat,
+                      style: TextStyle(
+                        color: isSelected ? AppColors.textDark : AppColors.textSecondary,
+                        fontSize: 12,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                ),
+              );
+            }).toList(),
+          ),
+        ),
+
+        const SizedBox(height: 16),
+
+        // Count Header
+        Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            Text(
+              '${results.length} record${results.length == 1 ? '' : 's'} found',
+              style: const TextStyle(
+                color: AppColors.textMuted,
+                fontSize: 13,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+            Text(
+              'for "$_searchQuery"',
+              style: const TextStyle(
+                color: AppColors.whitePrimary,
+                fontSize: 13,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ],
+        ),
+
+        const SizedBox(height: 12),
+
+        // Results List
+        if (results.isEmpty) ...[
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.symmetric(vertical: 40, horizontal: 20),
+            decoration: BoxDecoration(
+              gradient: AppColors.cardGradient,
+              borderRadius: BorderRadius.circular(20),
+              border: Border.all(color: AppColors.surfaceCardBorder, width: 1),
+            ),
+            child: Column(
+              children: [
+                const Icon(
+                  Icons.search_off_rounded,
+                  color: AppColors.textMuted,
+                  size: 44,
+                ),
+                const SizedBox(height: 12),
+                Text(
+                  'No records found for "$_searchQuery"',
+                  style: const TextStyle(
+                    color: AppColors.whitePrimary,
+                    fontSize: 14,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                const SizedBox(height: 6),
+                const Text(
+                  'Try searching for "oil", "insurance", "puc", "shell", "tyre" or "battery"',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    color: AppColors.textMuted,
+                    fontSize: 12,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ] else ...[
+          ...results.map((item) {
+            return InkWell(
+              onTap: item.onTap,
+              borderRadius: BorderRadius.circular(16),
+              child: Container(
+                margin: const EdgeInsets.only(bottom: 10),
+                padding: const EdgeInsets.all(14),
+                decoration: BoxDecoration(
+                  gradient: AppColors.cardGradient,
+                  borderRadius: BorderRadius.circular(16),
+                  border: Border.all(color: AppColors.surfaceCardBorder, width: 1),
+                ),
+                child: Row(
+                  children: [
+                    Container(
+                      width: 42,
+                      height: 42,
+                      decoration: BoxDecoration(
+                        color: AppColors.surfaceElevated,
+                        shape: BoxShape.circle,
+                        border: Border.all(color: AppColors.surfaceElevatedBorder, width: 1),
+                      ),
+                      child: Icon(item.icon, color: item.categoryColor, size: 20),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
+                            children: [
+                              Text(
+                                item.category.toUpperCase(),
+                                style: TextStyle(
+                                  color: item.categoryColor.withValues(alpha: 0.65),
+                                  fontSize: 10,
+                                  fontWeight: FontWeight.w700,
+                                  letterSpacing: 0.4,
+                                ),
+                              ),
+                              const SizedBox(width: 8),
+                              Expanded(
+                                child: Text(
+                                  item.title,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(
+                                    color: AppColors.whitePrimary,
+                                    fontSize: 13,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 4),
+                          Text(
+                            item.subtitle,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              color: AppColors.textSecondary,
+                              fontSize: 11,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    const Icon(
+                      Icons.arrow_forward_ios_rounded,
+                      size: 13,
+                      color: AppColors.textMuted,
+                    ),
+                  ],
+                ),
+              ),
+            );
+          }),
+        ],
+      ],
+    );
+  }
+
+  Widget _buildDocRow(String title, String subtitle, String badge, Color badgeBg, Color badgeTextColor) {
+    return Row(
+      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+      children: [
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(title, style: const TextStyle(color: AppColors.textPrimary, fontSize: 13, fontWeight: FontWeight.w600)),
+            const SizedBox(height: 2),
+            Text(subtitle, style: const TextStyle(color: AppColors.textMuted, fontSize: 11)),
+          ],
+        ),
+        Text(
+          badge,
+          style: TextStyle(
+            color: badgeTextColor.withValues(alpha: 0.65),
+            fontSize: 12,
+            fontWeight: FontWeight.w500,
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _SearchItem {
+  final String title;
+  final String subtitle;
+  final String category;
+  final Color categoryColor;
+  final IconData icon;
+  final String searchBlob;
+  final VoidCallback onTap;
+
+  _SearchItem({
+    required this.title,
+    required this.subtitle,
+    required this.category,
+    required this.categoryColor,
+    required this.icon,
+    required this.searchBlob,
+    required this.onTap,
+  });
+}

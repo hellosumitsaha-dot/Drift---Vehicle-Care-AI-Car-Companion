@@ -1,0 +1,122 @@
+[
+    {
+        "merged": "/Users/sumeet/.gradle/daemon/8.7/com.drift.vehiclecare.app-debug-70:/drawable_ic_settings.xml.flat",
+        "source": "/Users/sumeet/.gradle/daemon/8.7/com.drift.vehiclecare.app-main-72:/drawable/ic_settings.xml"
+    },
+    {
+        "merged": "/Users/sumeet/.gradle/daemon/8.7/com.drift.vehiclecare.app-debug-70:/xml_backup_rules.xml.flat",
+        "source": "/Users/sumeet/.gradle/daemon/8.7/com.drift.vehiclecare.app-main-72:/xml/backup_rules.xml"
+    },
+    {
+        "merged": "/Users/sumeet/.gradle/daemon/8.7/com.drift.vehiclecare.app-debug-70:/drawable_ic_profile.xml.flat",
+        "source": "/Users/sumeet/.gradle/daemon/8.7/com.drift.vehiclecare.app-main-72:/drawable/ic_profile.xml"
+    },
+    {
+        "merged": "/Users/sumeet/.gradle/daemon/8.7/com.drift.vehiclecare.app-debug-70:/mipmap-xxhdpi_ic_launcher.png.flat",
+        "source": "/Users/sumeet/.gradle/daemon/8.7/com.drift.vehiclecare.app-main-72:/mipmap-xxhdpi/ic_launcher.png"
+    },
+    {
+        "merged": "/Users/sumeet/.gradle/daemon/8.7/com.drift.vehiclecare.app-debug-70:/mipmap-xxxhdpi_ic_launcher_round.png.flat",
+        "source": "/Users/sumeet/.gradle/daemon/8.7/com.drift.vehiclecare.app-main-72:/mipmap-xxxhdpi/ic_launcher_round.png"
+    },
+    {
+        "merged": "/Users/sumeet/.gradle/daemon/8.7/com.drift.vehiclecare.app-debug-70:/drawable_splash_background.xml.flat",
+        "source": "/Users/sumeet/.gradle/daemon/8.7/com.drift.vehiclecare.app-main-72:/drawable/splash_background.xml"
+    },
+    {
+        "merged": "/Users/sumeet/.gradle/daemon/8.7/com.drift.vehiclecare.app-debug-70:/xml_file_paths.xml.flat",
+        "source": "/Users/sumeet/.gradle/daemon/8.7/com.drift.vehiclecare.app-main-72:/xml/file_paths.xml"
+    },
+    {
+        "merged": "/Users/sumeet/.gradle/daemon/8.7/com.drift.vehiclecare.app-debug-70:/mipmap-hdpi_ic_launcher.png.flat",
+        "source": "/Users/sumeet/.gradle/daemon/8.7/com.drift.vehiclecare.app-main-72:/mipmap-hdpi/ic_launcher.png"
+    },
+    {
+        "merged": "/Users/sumeet/.gradle/daemon/8.7/com.drift.vehiclecare.app-debug-70:/drawable_ic_home.xml.flat",
+        "source": "/Users/sumeet/.gradle/daemon/8.7/com.drift.vehiclecare.app-main-72:/drawable/ic_home.xml"
+    },
+    {
+        "merged": "/Users/sumeet/.gradle/daemon/8.7/com.drift.vehiclecare.app-debug-70:/drawable_car_display.jpg.flat",
+        "source": "/Users/sumeet/.gradle/daemon/8.7/com.drift.vehiclecare.app-main-72:/drawable/car_display.jpg"
+    },
+    {
+        "merged": "/Users/sumeet/.gradle/daemon/8.7/com.drift.vehiclecare.app-debug-70:/mipmap-anydpi-v26_ic_launcher.xml.flat",
+        "source": "/Users/sumeet/.gradle/daemon/8.7/com.drift.vehiclecare.app-main-72:/mipmap-anydpi-v26/ic_launcher.xml"
+    },
+    {
+        "merged": "/Users/sumeet/.gradle/daemon/8.7/com.drift.vehiclecare.app-debug-70:/mipmap-mdpi_ic_launcher_round.png.flat",
+        "source": "/Users/sumeet/.gradle/daemon/8.7/com.drift.vehiclecare.app-main-72:/mipmap-mdpi/ic_launcher_round.png"
+    },
+    {
+        "merged": "/Users/sumeet/.gradle/daemon/8.7/com.drift.vehiclecare.app-debug-70:/mipmap-anydpi-v26_ic_launcher_round.xml.flat",
+        "source": "/Users/sumeet/.gradle/daemon/8.7/com.drift.vehiclecare.app-main-72:/mipmap-anydpi-v26/ic_launcher_round.xml"
+    },
+    {
+        "merged": "com.drift.vehiclecare.app-debug-70:/drawable_slider_2.jpg.flat",
+        "source": "com.drift.vehiclecare.app-main-72:/drawable/slider_2.jpg"
+    },
+    {
+        "merged": "/Users/sumeet/.gradle/daemon/8.7/com.drift.vehiclecare.app-debug-70:/drawable_ic_calendar.xml.flat",
+        "source": "/Users/sumeet/.gradle/daemon/8.7/com.drift.vehiclecare.app-main-72:/drawable/ic_calendar.xml"
+    },
+    {
+        "merged": "/Users/sumeet/.gradle/daemon/8.7/com.drift.vehiclecare.app-debug-70:/drawable_ic_google.xml.flat",
+        "source": "/Users/sumeet/.gradle/daemon/8.7/com.drift.vehiclecare.app-main-72:/drawable/ic_google.xml"
+    },
+    {
+        "merged": "/Users/sumeet/.gradle/daemon/8.7/com.drift.vehiclecare.app-debug-70:/drawable_ic_map_pin.xml.flat",
+        "source": "/Users/sumeet/.gradle/daemon/8.7/com.drift.vehiclecare.app-main-72:/drawable/ic_map_pin.xml"
+    },
+    {
+        "merged": "/Users/sumeet/.gradle/daemon/8.7/com.drift.vehiclecare.app-debug-70:/drawable_app_logo.png.flat",
+        "source": "/Users/sumeet/.gradle/daemon/8.7/com.drift.vehiclecare.app-main-72:/drawable/app_logo.png"
+    },
+    {
+        "merged": "/Users/sumeet/.gradle/daemon/8.7/com.drift.vehiclecare.app-debug-70:/drawable_ic_services.xml.flat",
+        "source": "/Users/sumeet/.gradle/daemon/8.7/com.drift.vehiclecare.app-main-72:/drawable/ic_services.xml"
+    },
+    {
+        "merged": "/Users/sumeet/.gradle/daemon/8.7/com.drift.vehiclecare.app-debug-70:/drawable_ic_google_drive.xml.flat",
+        "source": "/Users/sumeet/.gradle/daemon/8.7/com.drift.vehiclecare.app-main-72:/drawable/ic_google_drive.xml"
+    },
+    {
+        "merged": "/Users/sumeet/.gradle/daemon/8.7/com.drift.vehiclecare.app-debug-70:/mipmap-xxxhdpi_ic_launcher.png.flat",
+        "source": "/Users/sumeet/.gradle/daemon/8.7/com.drift.vehiclecare.app-main-72:/mipmap-xxxhdpi/ic_launcher.png"
+    },
+    {
+        "merged": "/Users/sumeet/.gradle/daemon/8.7/com.drift.vehiclecare.app-debug-70:/xml_data_extraction_rules.xml.flat",
+        "source": "/Users/sumeet/.gradle/daemon/8.7/com.drift.vehiclecare.app-main-72:/xml/data_extraction_rules.xml"
+    },
+    {
+        "merged": "/Users/sumeet/.gradle/daemon/8.7/com.drift.vehiclecare.app-debug-70:/mipmap-hdpi_ic_launcher_round.png.flat",
+        "source": "/Users/sumeet/.gradle/daemon/8.7/com.drift.vehiclecare.app-main-72:/mipmap-hdpi/ic_launcher_round.png"
+    },
+    {
+        "merged": "/Users/sumeet/.gradle/daemon/8.7/com.drift.vehiclecare.app-debug-70:/drawable_ic_launcher_background.xml.flat",
+        "source": "/Users/sumeet/.gradle/daemon/8.7/com.drift.vehiclecare.app-main-72:/drawable/ic_launcher_background.xml"
+    },
+    {
+        "merged": "/Users/sumeet/.gradle/daemon/8.7/com.drift.vehiclecare.app-debug-70:/mipmap-mdpi_ic_launcher.png.flat",
+        "source": "/Users/sumeet/.gradle/daemon/8.7/com.drift.vehiclecare.app-main-72:/mipmap-mdpi/ic_launcher.png"
+    },
+    {
+        "merged": "/Users/sumeet/.gradle/daemon/8.7/com.drift.vehiclecare.app-debug-70:/mipmap-xhdpi_ic_launcher.png.flat",
+        "source": "/Users/sumeet/.gradle/daemon/8.7/com.drift.vehiclecare.app-main-72:/mipmap-xhdpi/ic_launcher.png"
+    },
+    {
+        "merged": "com.drift.vehiclecare.app-debug-70:/drawable_slider_3.jpg.flat",
+        "source": "com.drift.vehiclecare.app-main-72:/drawable/slider_3.jpg"
+    },
+    {
+        "merged": "/Users/sumeet/.gradle/daemon/8.7/com.drift.vehiclecare.app-debug-70:/mipmap-xhdpi_ic_launcher_round.png.flat",
+        "source": "/Users/sumeet/.gradle/daemon/8.7/com.drift.vehiclecare.app-main-72:/mipmap-xhdpi/ic_launcher_round.png"
+    },
+    {
+        "merged": "com.drift.vehiclecare.app-debug-70:/drawable_slider_1.jpg.flat",
+        "source": "com.drift.vehiclecare.app-main-72:/drawable/slider_1.jpg"
+    },
+    {
+        "merged": "/Users/sumeet/.gradle/daemon/8.7/com.drift.vehiclecare.app-debug-70:/mipmap-xxhdpi_ic_launcher_round.png.flat",
+        "source": "/Users/sumeet/.gradle/daemon/8.7/com.drift.vehiclecare.app-main-72:/mipmap-xxhdpi/ic_launcher_round.png"
+    }
+]
