@@ -90,16 +90,15 @@ Direct inspection of live Supabase project `fnncdxqxspplrcjerocd` via MCP:
 
 - [x] **Phase 1: Audit and Status** (Completed)
 - [x] **Phase 2: Foundation & Data Security** (Completed)
-- [x] **Phase 3: Service Requests, Garage Quotes & Demo Directory (V2)** (Completed)
-  - Zero mock customer data across production screens and models
-  - 6 verified demo garages seeded with `is_demo = true` in Mumbai
-  - 12 standard service catalog items in database
-  - 5-step customer service request wizard with ZERO customer cost entry
-  - Itemized garage quote builder with parts, labour, duration, and 18% GST
-  - Customer quote review, approval, revision request, and rejection flow
-  - In-app notification center modal with unread badge and deep-linking to bookings
-  - Active booking cards on Home and Maintenance tabs with live status tracking
-- [ ] **Phase 4: Customer Experience & Vehicle Passport** (Pending)
+- [x] **Phase 3: Service Requests, Garage Quotes & Demo Directory (V2)** (Superseded / Simplified)
+- [x] **Phase 4: Minimalist Refocus — Reminders, Session Costs, Monthly Finance & Manual Renewals** (Completed)
+  - Removed extra bloat: odometer tracking, automated insurance/PUC telemetry, fuel logs, bookings marketplace, fancy multi-color icons, and dummy data
+  - Customizable upcoming car repair checkup reminders (`public.reminders`) per selected vehicle
+  - Checkup completion prompts for repair session cost (`public.service_records`) with standalone extra work expense logging
+  - Per-vehicle Monthly Finance Report with month selector, 6-month trend bars, and session breakdown
+  - Manual time-left entry for PUC (`vehicles`), Insurance (`vehicles`), and Driving Licence (`profiles.dl_expiry_date`)
+  - Multi-vehicle garage switching with strict per-vehicle data isolation
+  - Zero dummy data on new accounts; real Supabase sync on login
 - [ ] **Phase 5: Garage Connect & QR Consent** (Pending)
 - [ ] **Phase 6: Booking Management (Advanced Calendaring)** (Pending)
 - [ ] **Phase 7: Smart Job Cards & Inspections** (Pending)

@@ -5,22 +5,14 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../models/vehicle_model.dart';
 import '../repositories/auth_repository.dart';
-import '../repositories/booking_repository.dart';
-import '../repositories/document_repository.dart';
-import '../repositories/fuel_repository.dart';
-import '../repositories/garage_repository.dart';
-import '../repositories/notification_repository.dart';
 import '../repositories/reminder_repository.dart';
-import '../repositories/service_catalog_repository.dart';
 import '../repositories/service_repository.dart';
 import '../repositories/vehicle_repository.dart';
 
 /// Singleton Service managing:
-/// 1. Supabase Initialization & Auth
-/// 2. Google Sign-In Native Workflow
-/// 3. Offline-First User & Vehicle Data Synchronization (Supabase + Local Cache)
-/// 4. Session Persistence and Sign-Out Lockout
-/// 5. Repository layer integration
+/// 1. Supabase Initialization & Google Auth
+/// 2. Session Persistence and Sign-Out Lockout
+/// 3. Cloud-synced Owner Profile & Multi-Vehicle Data (with read cache)
 class AuthService {
   static final AuthService instance = AuthService._internal();
   AuthService._internal();
@@ -35,23 +27,24 @@ class AuthService {
   static const String _keyUserEmail = 'drift_user_email';
   static const String _keyUserName = 'drift_user_name';
   static const String _keyVehiclePrefix = 'drift_vehicle_';
+  static const String _keyVehiclesListPrefix = 'drift_vehicles_list_';
   static const String _keyOwnerPrefix = 'drift_owner_';
   static const String _keyActiveVehicleId = 'drift_active_vehicle_id';
   static const String keyExplicitlySignedOut = 'drift_explicitly_signed_out';
 
-  // Repository instances
+  // Core repository instances
   late final AuthRepository authRepo = SupabaseAuthRepository();
   late final VehicleRepository vehicleRepo = SupabaseVehicleRepository();
   late final ServiceRepository serviceRepo = SupabaseServiceRepository();
-  late final FuelRepository fuelRepo = SupabaseFuelRepository();
   late final ReminderRepository reminderRepo = SupabaseReminderRepository();
-  late final DocumentRepository documentRepo = SupabaseDocumentRepository();
-  late final GarageRepository garageRepo = SupabaseGarageRepository();
-  late final BookingRepository bookingRepo = SupabaseBookingRepository();
-  late final ServiceCatalogRepository serviceCatalogRepo = SupabaseServiceCatalogRepository();
-  late final NotificationRepository notificationRepo = SupabaseNotificationRepository();
 
-  User? get currentUser => Supabase.instance.client.auth.currentUser;
+  User? get currentUser {
+    try {
+      return Supabase.instance.client.auth.currentUser;
+    } catch (_) {
+      return null;
+    }
+  }
 
   /// Initialize Supabase and Google Sign In on app startup
   static Future<void> initialize() async {
@@ -108,7 +101,7 @@ class AuthService {
       GoogleSignInAccount account) async {
     final email = account.email.trim();
     final displayName = account.displayName ??
-        (email.contains('@') ? email.split('@').first : 'Car Owner');
+        (email.contains('@') ? email.split('@').first : '');
 
     // 1. Obtain Google Auth credentials (tokens) and exchange with Supabase
     try {
@@ -150,7 +143,8 @@ class AuthService {
     final prefs = await SharedPreferences.getInstance();
     final wasSignedOut = prefs.getBool(keyExplicitlySignedOut) ?? false;
     if (wasSignedOut) {
-      debugPrint('AuthService: User explicitly signed out. Skipping silent restore.');
+      debugPrint(
+          'AuthService: User explicitly signed out. Skipping silent restore.');
       return null;
     }
 
@@ -158,33 +152,34 @@ class AuthService {
       final account =
           await GoogleSignIn.instance.attemptLightweightAuthentication();
       if (account != null) {
-        debugPrint('AuthService: Silent lightweight auth succeeded: ${account.email}');
+        debugPrint(
+            'AuthService: Silent lightweight auth succeeded: ${account.email}');
         return await _processGoogleAccount(account);
       }
     } catch (e) {
-      debugPrint('AuthService: Silent lightweight auth exception/unavailable: $e');
+      debugPrint(
+          'AuthService: Silent lightweight auth exception/unavailable: $e');
     }
     return null;
   }
 
   /// Executes Google Sign-In workflow:
   /// FIRST tries attemptLightweightAuthentication().
-  /// If it succeeds, uses that account.
   /// Only if lightweight auth fails/throws, falls back to full authenticate().
   Future<({String email, String displayName})?> signInWithGoogle() async {
-    // 1. FIRST try lightweight / silent authentication
     try {
       final account =
           await GoogleSignIn.instance.attemptLightweightAuthentication();
       if (account != null) {
-        debugPrint('AuthService: signInWithGoogle: lightweight authentication succeeded.');
+        debugPrint(
+            'AuthService: signInWithGoogle: lightweight authentication succeeded.');
         return await _processGoogleAccount(account);
       }
     } catch (e) {
-      debugPrint('AuthService: signInWithGoogle: lightweight auth failed/unavailable: $e');
+      debugPrint(
+          'AuthService: signInWithGoogle: lightweight auth failed/unavailable: $e');
     }
 
-    // 2. FALL BACK to the existing full authenticate() call
     try {
       final GoogleSignInAccount account =
           await GoogleSignIn.instance.authenticate(
@@ -233,6 +228,7 @@ class AuthService {
     final allKeys = prefs.getKeys().toList();
     for (final key in allKeys) {
       if (key.startsWith(_keyVehiclePrefix) ||
+          key.startsWith(_keyVehiclesListPrefix) ||
           key.startsWith(_keyOwnerPrefix) ||
           key == _keyUserEmail ||
           key == _keyUserName ||
@@ -253,10 +249,10 @@ class AuthService {
     return email;
   }
 
-  /// Fetches saved vehicle and owner data for a specific email
-  /// Checks local offline cache first, then syncs with Supabase PostgreSQL tables
-  Future<({Vehicle? vehicle, Owner? owner, List<Vehicle> allVehicles})> getSavedUserData(
-      String email) async {
+  /// Fetches saved vehicles and owner data for [email].
+  /// Queries Supabase live as source of truth, with local read cache fallback when offline.
+  Future<({Vehicle? vehicle, Owner? owner, List<Vehicle> allVehicles})>
+      getSavedUserData(String email) async {
     final cleanEmail = email.trim().toLowerCase();
     final prefs = await SharedPreferences.getInstance();
 
@@ -264,27 +260,10 @@ class AuthService {
     Owner? foundOwner;
     final List<Vehicle> allVehicles = [];
 
-    // 1. Try local cache first for instant retrieval
-    final cachedVehicleJson = prefs.getString('$_keyVehiclePrefix$cleanEmail');
-    final cachedOwnerJson = prefs.getString('$_keyOwnerPrefix$cleanEmail');
-
-    if (cachedVehicleJson != null && cachedOwnerJson != null) {
-      try {
-        foundVehicle = Vehicle.fromMap(
-            jsonDecode(cachedVehicleJson) as Map<String, dynamic>);
-        foundOwner =
-            Owner.fromMap(jsonDecode(cachedOwnerJson) as Map<String, dynamic>);
-        allVehicles.add(foundVehicle);
-      } catch (e) {
-        debugPrint('AuthService: Local cache parse error: $e');
-      }
-    }
-
-    // 2. Query Supabase Cloud Database for live sync
+    // 1. Live sync from Supabase first if reachable
     try {
       final supaClient = Supabase.instance.client;
 
-      // Query profiles table
       final profileRes = await supaClient
           .from('profiles')
           .select()
@@ -295,6 +274,11 @@ class AuthService {
         foundOwner = Owner.fromSupabase(profileRes);
         final userId = profileRes['id']?.toString();
 
+        await prefs.setString(
+          '$_keyOwnerPrefix$cleanEmail',
+          jsonEncode(foundOwner.toMap()),
+        );
+
         if (userId != null) {
           final List<dynamic> vehicleRows = await supaClient
               .from('vehicles')
@@ -303,93 +287,202 @@ class AuthService {
               .isFilter('archived_at', null)
               .order('created_at', ascending: true);
 
-          if (vehicleRows.isNotEmpty) {
-            allVehicles.clear();
-            for (final row in vehicleRows) {
-              allVehicles.add(Vehicle.fromSupabase(row as Map<String, dynamic>));
-            }
+          for (final row in vehicleRows) {
+            allVehicles.add(Vehicle.fromSupabase(row as Map<String, dynamic>));
+          }
 
+          if (allVehicles.isNotEmpty) {
             final activeId = prefs.getString(_keyActiveVehicleId);
             foundVehicle = allVehicles.firstWhere(
               (v) => v.id == activeId,
               orElse: () => allVehicles.first,
             );
-
-            // Update local cache with live data
             await prefs.setString(
-                '$_keyVehiclePrefix$cleanEmail', jsonEncode(foundVehicle.toMap()));
+              '$_keyVehiclePrefix$cleanEmail',
+              jsonEncode(foundVehicle.toMap()),
+            );
             await prefs.setString(
-                '$_keyOwnerPrefix$cleanEmail', jsonEncode(foundOwner.toMap()));
+              '$_keyVehiclesListPrefix$cleanEmail',
+              jsonEncode(allVehicles.map((v) => v.toMap()).toList()),
+            );
             await prefs.setString(_keyActiveVehicleId, foundVehicle.id);
+          } else {
+            await prefs.remove('$_keyVehiclePrefix$cleanEmail');
+            await prefs.remove('$_keyVehiclesListPrefix$cleanEmail');
+            await prefs.remove(_keyActiveVehicleId);
           }
+          return (
+            vehicle: foundVehicle,
+            owner: foundOwner,
+            allVehicles: allVehicles,
+          );
         }
       }
     } catch (e) {
       debugPrint('AuthService: Supabase query notice: $e');
     }
 
-    return (vehicle: foundVehicle, owner: foundOwner, allVehicles: allVehicles);
+    // 2. Offline / test fallback to local read cache
+    final cachedOwnerJson = prefs.getString('$_keyOwnerPrefix$cleanEmail');
+    if (cachedOwnerJson != null) {
+      try {
+        foundOwner =
+            Owner.fromMap(jsonDecode(cachedOwnerJson) as Map<String, dynamic>);
+      } catch (e) {
+        debugPrint('AuthService: Local owner cache parse error: $e');
+      }
+    }
+
+    final cachedListJson = prefs.getString('$_keyVehiclesListPrefix$cleanEmail');
+    if (cachedListJson != null) {
+      try {
+        final decoded = jsonDecode(cachedListJson) as List<dynamic>;
+        for (final item in decoded) {
+          allVehicles.add(Vehicle.fromMap(item as Map<String, dynamic>));
+        }
+      } catch (e) {
+        debugPrint('AuthService: Local vehicle list cache parse error: $e');
+      }
+    } else {
+      final cachedVehicleJson = prefs.getString('$_keyVehiclePrefix$cleanEmail');
+      if (cachedVehicleJson != null) {
+        try {
+          allVehicles.add(
+            Vehicle.fromMap(
+                jsonDecode(cachedVehicleJson) as Map<String, dynamic>),
+          );
+        } catch (e) {
+          debugPrint('AuthService: Local vehicle cache parse error: $e');
+        }
+      }
+    }
+
+    if (allVehicles.isNotEmpty) {
+      final activeId = prefs.getString(_keyActiveVehicleId);
+      foundVehicle = allVehicles.firstWhere(
+        (v) => v.id == activeId,
+        orElse: () => allVehicles.first,
+      );
+    }
+
+    return (
+      vehicle: foundVehicle,
+      owner: foundOwner,
+      allVehicles: allVehicles,
+    );
   }
 
-  /// Saves / Upserts user profile and vehicle data to both Supabase and Local Cache
-  Future<void> saveUserData({
+  /// Saves / Upserts user profile and initial/active vehicle to Supabase and Local Cache.
+  /// Returns persisted entities with their real cloud UUIDs when connected.
+  Future<({Vehicle vehicle, Owner owner})> saveUserData({
     required Vehicle vehicle,
     required Owner owner,
   }) async {
     final cleanEmail = owner.email.trim().toLowerCase();
     final prefs = await SharedPreferences.getInstance();
 
-    // 1. Save locally
-    await prefs.setString(
-        '$_keyVehiclePrefix$cleanEmail', jsonEncode(vehicle.toMap()));
-    await prefs.setString(
-        '$_keyOwnerPrefix$cleanEmail', jsonEncode(owner.toMap()));
-    await prefs.setBool(_keyIsSignedIn, true);
-    await prefs.setString(_keyUserEmail, cleanEmail);
-    await prefs.setString(_keyUserName, owner.fullName);
+    var persistedOwner = owner;
+    var persistedVehicle = vehicle;
 
-    // 2. Persist to Supabase Database
+    // 1. Persist to Supabase Database
     try {
       final supaClient = Supabase.instance.client;
       final supaUser = supaClient.auth.currentUser;
       final userId = supaUser?.id ?? _generateDeterministicUuid(cleanEmail);
 
-      // Upsert profiles
-      await supaClient.from('profiles').upsert({
-        'id': userId,
-        'full_name': owner.fullName,
-        'email': cleanEmail,
-        'phone_number': owner.phone,
-        'address': owner.address,
-        'updated_at': DateTime.now().toIso8601String(),
-      });
+      persistedOwner = owner.copyWith(id: userId, email: cleanEmail);
 
-      // Insert/update vehicle
+      await supaClient.from('profiles').upsert(persistedOwner.toSupabaseMap());
+
       final vehicleMap = vehicle.toSupabaseMap(userId);
-      // If vehicle has a real uuid id, update; otherwise check if reg number exists for this user
-      final existing = await supaClient
-          .from('vehicles')
-          .select('id')
-          .eq('user_id', userId)
-          .eq('registration_number', vehicle.registrationNumber)
-          .maybeSingle();
+      Map<String, dynamic>? existing;
+      if (vehicle.registrationNumber.trim().isNotEmpty) {
+        existing = await supaClient
+            .from('vehicles')
+            .select('id')
+            .eq('user_id', userId)
+            .eq('registration_number', vehicle.registrationNumber.trim())
+            .maybeSingle();
+      }
 
       if (existing != null) {
         final existingId = existing['id'].toString();
         vehicleMap.remove('id');
-        await supaClient.from('vehicles').update(vehicleMap).eq('id', existingId);
-        await prefs.setString(_keyActiveVehicleId, existingId);
+        final updatedRow = await supaClient
+            .from('vehicles')
+            .update(vehicleMap)
+            .eq('id', existingId)
+            .select()
+            .single();
+        persistedVehicle = Vehicle.fromSupabase(updatedRow);
       } else {
         vehicleMap.remove('id');
-        final inserted = await supaClient.from('vehicles').insert(vehicleMap).select('id').single();
-        final newId = inserted['id'].toString();
-        await prefs.setString(_keyActiveVehicleId, newId);
+        final insertedRow = await supaClient
+            .from('vehicles')
+            .insert(vehicleMap)
+            .select()
+            .single();
+        persistedVehicle = Vehicle.fromSupabase(insertedRow);
       }
 
+      await prefs.setString(_keyActiveVehicleId, persistedVehicle.id);
       debugPrint('AuthService: Saved profile and vehicle to Supabase.');
     } catch (e) {
       debugPrint('AuthService: Supabase cloud save notice: $e');
     }
+
+    // 2. Update local read cache
+    await prefs.setString(
+      '$_keyVehiclePrefix$cleanEmail',
+      jsonEncode(persistedVehicle.toMap()),
+    );
+    await prefs.setString(
+      '$_keyVehiclesListPrefix$cleanEmail',
+      jsonEncode([persistedVehicle.toMap()]),
+    );
+    await prefs.setString(
+      '$_keyOwnerPrefix$cleanEmail',
+      jsonEncode(persistedOwner.toMap()),
+    );
+    await prefs.setBool(_keyIsSignedIn, true);
+    await prefs.setString(_keyUserEmail, cleanEmail);
+    await prefs.setString(_keyUserName, persistedOwner.fullName);
+
+    return (vehicle: persistedVehicle, owner: persistedOwner);
+  }
+
+  /// Updates owner profile fields (such as Full Name or manual DL renewal date).
+  Future<Owner> updateOwnerProfile(Owner owner) async {
+    final cleanEmail = owner.email.trim().toLowerCase();
+    final prefs = await SharedPreferences.getInstance();
+    var updated = owner;
+
+    try {
+      final supaClient = Supabase.instance.client;
+      final uid = supaClient.auth.currentUser?.id ?? owner.id;
+      if (uid != null && uid.isNotEmpty) {
+        final payload = owner.copyWith(id: uid).toSupabaseMap();
+        final row = await supaClient
+            .from('profiles')
+            .upsert(payload)
+            .select()
+            .single();
+        updated = Owner.fromSupabase(row);
+      }
+    } catch (e) {
+      debugPrint('AuthService: updateOwnerProfile error: $e');
+      rethrow;
+    }
+
+    if (cleanEmail.isNotEmpty) {
+      await prefs.setString(
+        '$_keyOwnerPrefix$cleanEmail',
+        jsonEncode(updated.toMap()),
+      );
+      await prefs.setString(_keyUserName, updated.fullName);
+    }
+
+    return updated;
   }
 
   /// Signs out of Supabase and Google, and resets the device session
@@ -420,8 +513,8 @@ class AuthService {
       bytes[i % 16] ^= (h & 0xFF);
       bytes[(i + 7) % 16] ^= ((h >> 8) & 0xFF);
     }
-    bytes[6] = (bytes[6] & 0x0f) | 0x40; // Version 4
-    bytes[8] = (bytes[8] & 0x3f) | 0x80; // Variant RFC4122
+    bytes[6] = (bytes[6] & 0x0F) | 0x40;
+    bytes[8] = (bytes[8] & 0x3F) | 0x80;
     final hex = bytes.map((b) => b.toRadixString(16).padLeft(2, '0')).join();
     return '${hex.substring(0, 8)}-${hex.substring(8, 12)}-${hex.substring(12, 16)}-${hex.substring(16, 20)}-${hex.substring(20, 32)}';
   }

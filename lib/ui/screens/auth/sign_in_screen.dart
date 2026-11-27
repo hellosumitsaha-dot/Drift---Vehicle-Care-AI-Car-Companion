@@ -199,7 +199,7 @@ class _SignInScreenState extends State<SignInScreen> {
 
                         // Cloud Sync Description
                         const Text(
-                          'Sync your telemetry, documents & service schedules seamlessly with your Google account.',
+                          'Keep track of upcoming repair checkups, repair costs, and document renewals across your vehicles.',
                           textAlign: TextAlign.center,
                           style: TextStyle(
                             color: AppColors.textMuted,

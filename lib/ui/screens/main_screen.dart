@@ -3,12 +3,15 @@ import 'package:flutter/services.dart';
 import '../../core/models/vehicle_model.dart';
 import '../../core/services/auth_service.dart';
 import '../../core/theme/app_colors.dart';
-import '../widgets/frosted_capsule.dart';
+import '../widgets/fixed_bottom_nav_bar.dart';
 import '../widgets/quick_modals.dart';
 import 'home/home_screen.dart';
 import 'maintenance/maintenance_screen.dart';
 import 'profile/profile_screen.dart';
+import 'profile/user_profile_screen.dart';
 
+/// Root container managing active vehicle state, strictly isolated per-vehicle
+/// checkup reminders, repair session costs, manual renewals, and 4-tab navigation.
 class MainScreen extends StatefulWidget {
   final Vehicle? initialVehicle;
   final Owner? initialOwner;
@@ -31,8 +34,8 @@ class _MainScreenState extends State<MainScreen> {
   late Vehicle _vehicle;
   late Owner _owner;
   List<Vehicle> _vehicles = [];
-  List<ServiceRecord> _services = [];
-  List<FuelRecord> _fuelRecords = [];
+  List<Reminder> _reminders = [];
+  List<ServiceRecord> _expenses = [];
 
   @override
   void initState() {
@@ -41,171 +44,443 @@ class _MainScreenState extends State<MainScreen> {
         (widget.allVehicles != null && widget.allVehicles!.isNotEmpty
             ? widget.allVehicles!.first
             : Vehicle.empty());
-    _owner = widget.initialOwner ??
-        Owner(fullName: 'Car Owner', email: '', phone: '', address: '');
+    _owner = widget.initialOwner ?? Owner(fullName: '', email: '');
     _vehicles = widget.allVehicles != null && widget.allVehicles!.isNotEmpty
         ? List.from(widget.allVehicles!)
         : (_vehicle.isEmpty ? [] : [_vehicle]);
-    _services = [];
-    _fuelRecords = [];
 
-    _loadDataFromCloud();
+    _loadInitialCloudData();
   }
 
-  Future<void> _loadDataFromCloud() async {
+  Future<void> _loadInitialCloudData() async {
     try {
-      // 1. Fetch real vehicles if user has an account
-      final fetchedVehicles = await AuthService.instance.vehicleRepo.fetchVehicles();
-      if (fetchedVehicles.isNotEmpty) {
-        _vehicles = fetchedVehicles;
-        final activeId = await AuthService.instance.vehicleRepo.getActiveVehicleId();
-        _vehicle = _vehicles.firstWhere(
-          (v) => v.id == activeId,
-          orElse: () => _vehicles.first,
-        );
+      // 1. Sync owner profile if missing or refresh latest from cloud
+      final email = _owner.email.isNotEmpty
+          ? _owner.email
+          : await AuthService.instance.getCurrentEmail();
+      if (email != null && email.isNotEmpty) {
+        final saved = await AuthService.instance.getSavedUserData(email);
+        if (saved.owner != null && mounted) {
+          _owner = saved.owner!;
+        }
+        if (saved.allVehicles.isNotEmpty && mounted) {
+          _vehicles = saved.allVehicles;
+          _vehicle = saved.vehicle ?? _vehicles.first;
+        }
       }
 
-      // 2. Fetch service records for active vehicle
-      final services = await AuthService.instance.serviceRepo.fetchServices(_vehicle.id);
-      if (services.isNotEmpty) {
-        _services = services;
-      }
-
-      // 3. Fetch fuel records for active vehicle
-      final fuel = await AuthService.instance.fuelRepo.fetchFuelRecords(_vehicle.id);
-      if (fuel.isNotEmpty) {
-        _fuelRecords = fuel;
-      }
-    } catch (e) {
-      debugPrint('MainScreen _loadDataFromCloud notice: $e');
-    } finally {
-      if (mounted) {
+      // 2. Also ensure latest active vehicle dataset is fetched
+      if (!_vehicle.isEmpty && _vehicle.id.isNotEmpty) {
+        await _fetchDatasetForVehicle(_vehicle);
+      } else if (mounted) {
         setState(() {});
       }
+    } catch (e) {
+      debugPrint('MainScreen _loadInitialCloudData notice: $e');
+      if (mounted) setState(() {});
+    }
+  }
+
+  /// Fetches reminders and expenses strictly for [targetVehicle].
+  /// Clears existing dataset first and checks active vehicle ID after await
+  /// so rapid vehicle switching never cross-contaminates data between cars.
+  Future<void> _fetchDatasetForVehicle(Vehicle targetVehicle) async {
+    if (targetVehicle.id.isEmpty) {
+      if (mounted) {
+        setState(() {
+          _reminders = [];
+          _expenses = [];
+        });
+      }
+      return;
+    }
+
+    try {
+      final results = await Future.wait([
+        AuthService.instance.reminderRepo.fetchReminders(targetVehicle.id),
+        AuthService.instance.serviceRepo.fetchServices(targetVehicle.id),
+      ]);
+
+      if (!mounted || _vehicle.id != targetVehicle.id) return;
+      setState(() {
+        _reminders = results[0] as List<Reminder>;
+        _expenses = results[1] as List<ServiceRecord>;
+      });
+    } catch (e) {
+      debugPrint('MainScreen _fetchDatasetForVehicle notice: $e');
     }
   }
 
   void _handleTabSelected(int index) {
     if (_currentIndex != index) {
-      HapticFeedback.lightImpact();
-      setState(() {
-        _currentIndex = index;
-      });
+      HapticFeedback.selectionClick();
+      setState(() => _currentIndex = index);
     }
   }
 
-  Future<void> _handleAddService(ServiceRecord record) async {
-    HapticFeedback.mediumImpact();
-    setState(() {
-      _services.insert(0, record);
-    });
-
-    try {
-      final saved = await AuthService.instance.serviceRepo.addService(_vehicle.id, record);
-      if (mounted) {
-        setState(() {
-          final idx = _services.indexOf(record);
-          if (idx != -1) _services[idx] = saved;
-        });
-      }
-    } catch (e) {
-      debugPrint('Supabase save service notice: $e');
-    }
+  void _showError(String message) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(message),
+        backgroundColor: AppColors.statusRedBadgeBg,
+        behavior: SnackBarBehavior.floating,
+      ),
+    );
   }
 
-  Future<void> _handleAddFuel(FuelRecord record) async {
-    HapticFeedback.mediumImpact();
-    final updatedVehicle = _vehicle.copyWith(currentOdometer: record.odometerKm, totalKm: record.odometerKm);
-    setState(() {
-      _fuelRecords.insert(0, record);
-      _vehicle = updatedVehicle;
-    });
-
-    try {
-      final saved = await AuthService.instance.fuelRepo.addFuelRecord(_vehicle.id, record);
-      await AuthService.instance.vehicleRepo.updateVehicle(updatedVehicle);
-      if (mounted) {
-        setState(() {
-          final idx = _fuelRecords.indexOf(record);
-          if (idx != -1) _fuelRecords[idx] = saved;
-        });
-      }
-    } catch (e) {
-      debugPrint('Supabase save fuel notice: $e');
-    }
+  void _showNotice(String message) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(message),
+        backgroundColor: AppColors.surfaceElevated,
+        behavior: SnackBarBehavior.floating,
+      ),
+    );
   }
 
-  Future<void> _handleUpdateOdometer(double newKm) async {
-    HapticFeedback.mediumImpact();
-    final updatedVehicle = _vehicle.copyWith(currentOdometer: newKm, totalKm: newKm);
-    setState(() {
-      _vehicle = updatedVehicle;
-      final idx = _vehicles.indexWhere((v) => v.id == updatedVehicle.id);
-      if (idx != -1) _vehicles[idx] = updatedVehicle;
-    });
+  // ---- Vehicle Management ----
 
-    try {
-      await AuthService.instance.vehicleRepo.updateVehicle(updatedVehicle);
-    } catch (e) {
-      debugPrint('Supabase update odometer notice: $e');
-    }
-  }
-
-  Future<void> _handleSwitchVehicle(Vehicle newVehicle) async {
-    HapticFeedback.lightImpact();
-    setState(() {
-      _vehicle = newVehicle;
-    });
-    await AuthService.instance.vehicleRepo.setActiveVehicleId(newVehicle.id);
-
-    // Refresh records for newly selected vehicle
-    try {
-      if (newVehicle.id.isNotEmpty) {
-        final srvs = await AuthService.instance.serviceRepo.fetchServices(newVehicle.id);
-        final fuel = await AuthService.instance.fuelRepo.fetchFuelRecords(newVehicle.id);
-        if (mounted) {
-          setState(() {
-            _services = srvs;
-            _fuelRecords = fuel;
-          });
-        }
-      }
-    } catch (e) {
-      debugPrint('Switch vehicle data notice: $e');
-    }
-  }
-
-  void _handleAddVehiclePrompt() {
-    QuickModals.showAddVehicleDialog(
+  void _openVehicleSelector() {
+    QuickModals.showVehicleSelectorSheet(
       context: context,
-      onAdd: (newVeh) async {
-        HapticFeedback.heavyImpact();
+      vehicles: _vehicles,
+      activeVehicle: _vehicle,
+      onSelectVehicle: _handleSwitchVehicle,
+      onAddVehicle: _openAddVehicleModal,
+    );
+  }
+
+  Future<void> _handleSwitchVehicle(Vehicle nextVehicle) async {
+    if (nextVehicle.id == _vehicle.id) return;
+    HapticFeedback.lightImpact();
+
+    setState(() {
+      _vehicle = nextVehicle;
+      _reminders = [];
+      _expenses = [];
+    });
+
+    await AuthService.instance.vehicleRepo.setActiveVehicleId(nextVehicle.id);
+    await _fetchDatasetForVehicle(nextVehicle);
+  }
+
+  void _openAddVehicleModal() {
+    QuickModals.showVehicleFormDialog(
+      context: context,
+      onSave: (newVeh) async {
+        HapticFeedback.mediumImpact();
         try {
-          final created = await AuthService.instance.vehicleRepo.createVehicle(newVeh);
-          setState(() {
-            _vehicles.add(created);
-            _vehicle = created;
-            _services = [];
-            _fuelRecords = [];
-          });
+          final created =
+              await AuthService.instance.vehicleRepo.createVehicle(newVeh);
           if (!mounted) return;
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: Text('${created.name} added to your garage!'),
-              backgroundColor: AppColors.statusGreen,
-              behavior: SnackBarBehavior.floating,
-            ),
-          );
-        } catch (e) {
-          debugPrint('Add vehicle notice: $e');
-          // Offline fallback
           setState(() {
-            _vehicles.add(newVeh);
-            _vehicle = newVeh;
+            _vehicles = [..._vehicles, created];
+            _vehicle = created;
+            _reminders = [];
+            _expenses = [];
           });
+          await _fetchDatasetForVehicle(created);
+          _showNotice('${created.name} added.');
+        } catch (e) {
+          debugPrint('Add vehicle error: $e');
+          _showError('Could not save vehicle. Please check your connection.');
         }
       },
     );
+  }
+
+  void _openEditVehicleModal() {
+    if (_vehicle.isEmpty) return;
+    QuickModals.showVehicleFormDialog(
+      context: context,
+      initialVehicle: _vehicle,
+      onSave: (edited) async {
+        await _persistVehicleUpdate(edited, successMessage: 'Vehicle updated.');
+      },
+    );
+  }
+
+  Future<void> _persistVehicleUpdate(
+    Vehicle updated, {
+    String? successMessage,
+  }) async {
+    try {
+      final saved =
+          await AuthService.instance.vehicleRepo.updateVehicle(updated);
+      if (!mounted) return;
+      setState(() {
+        _vehicle = saved;
+        final idx = _vehicles.indexWhere((v) => v.id == saved.id);
+        if (idx != -1) {
+          final nextList = List<Vehicle>.from(_vehicles);
+          nextList[idx] = saved;
+          _vehicles = nextList;
+        }
+      });
+      if (successMessage != null) _showNotice(successMessage);
+    } catch (e) {
+      debugPrint('Update vehicle error: $e');
+      _showError('Could not update vehicle. Please try again.');
+    }
+  }
+
+  Future<void> _handleArchiveActiveVehicle() async {
+    if (_vehicle.isEmpty || _vehicle.id.isEmpty) return;
+    final removedId = _vehicle.id;
+    final removedName = _vehicle.name;
+    try {
+      await AuthService.instance.vehicleRepo.archiveVehicle(removedId);
+      if (!mounted) return;
+      final remaining = _vehicles.where((v) => v.id != removedId).toList();
+      final nextActive =
+          remaining.isNotEmpty ? remaining.first : Vehicle.empty();
+      setState(() {
+        _vehicles = remaining;
+        _vehicle = nextActive;
+        _reminders = [];
+        _expenses = [];
+      });
+      if (!nextActive.isEmpty) {
+        await AuthService.instance.vehicleRepo.setActiveVehicleId(nextActive.id);
+        await _fetchDatasetForVehicle(nextActive);
+      }
+      _showNotice('$removedName removed.');
+    } catch (e) {
+      debugPrint('Archive vehicle error: $e');
+      _showError('Failed to remove vehicle.');
+    }
+  }
+
+  // ---- Manual Renewals (PUC, Insurance, DL) ----
+
+  void _openEditPuc() {
+    if (_vehicle.isEmpty) return;
+    QuickModals.showRenewalEditorSheet(
+      context: context,
+      label: 'PUC',
+      currentIsoDate: _vehicle.pucExpiryDate,
+      onSaveIsoDate: (iso) {
+        _persistVehicleUpdate(
+          _vehicle.copyWith(pucExpiryDate: iso),
+          successMessage: iso.isEmpty ? 'PUC renewal cleared.' : 'PUC updated.',
+        );
+      },
+    );
+  }
+
+  void _openEditInsurance() {
+    if (_vehicle.isEmpty) return;
+    QuickModals.showRenewalEditorSheet(
+      context: context,
+      label: 'Insurance',
+      currentIsoDate: _vehicle.insuranceExpiryDate,
+      onSaveIsoDate: (iso) {
+        _persistVehicleUpdate(
+          _vehicle.copyWith(insuranceExpiryDate: iso),
+          successMessage:
+              iso.isEmpty ? 'Insurance renewal cleared.' : 'Insurance updated.',
+        );
+      },
+    );
+  }
+
+  void _openEditDl() {
+    QuickModals.showRenewalEditorSheet(
+      context: context,
+      label: 'Driving Licence',
+      currentIsoDate: _owner.dlExpiryDate,
+      onSaveIsoDate: (iso) async {
+        try {
+          final updatedOwner = await AuthService.instance.updateOwnerProfile(
+            _owner.copyWith(dlExpiryDate: iso),
+          );
+          if (!mounted) return;
+          setState(() => _owner = updatedOwner);
+          _showNotice(iso.isEmpty
+              ? 'Driving Licence renewal cleared.'
+              : 'Driving Licence updated.');
+        } catch (e) {
+          debugPrint('Update DL error: $e');
+          _showError('Could not save Driving Licence date.');
+        }
+      },
+    );
+  }
+
+  void _openEditOwnerName() {
+    QuickModals.showEditOwnerNameDialog(
+      context: context,
+      currentName: _owner.fullName,
+      onSave: (name) async {
+        try {
+          final updatedOwner = await AuthService.instance.updateOwnerProfile(
+            _owner.copyWith(fullName: name),
+          );
+          if (!mounted) return;
+          setState(() => _owner = updatedOwner);
+          _showNotice('Profile name updated.');
+        } catch (e) {
+          debugPrint('Update name error: $e');
+          _showError('Could not update profile name.');
+        }
+      },
+    );
+  }
+
+  // ---- Repair Checkups & Session Costs ----
+
+  void _openAddReminder() {
+    if (_vehicle.isEmpty || _vehicle.id.isEmpty) {
+      _openAddVehicleModal();
+      return;
+    }
+    QuickModals.showReminderEditorSheet(
+      context: context,
+      vehicleId: _vehicle.id,
+      onSave: (reminder) async {
+        try {
+          final saved =
+              await AuthService.instance.reminderRepo.addReminder(reminder);
+          if (!mounted || _vehicle.id != saved.vehicleId) return;
+          setState(() {
+            _reminders = [..._reminders, saved]
+              ..sort((a, b) => a.dueDate.compareTo(b.dueDate));
+          });
+        } catch (e) {
+          debugPrint('Add reminder error: $e');
+          _showError('Could not save reminder.');
+        }
+      },
+    );
+  }
+
+  void _openEditReminder(Reminder reminder) {
+    QuickModals.showReminderEditorSheet(
+      context: context,
+      vehicleId: _vehicle.id,
+      initialReminder: reminder,
+      onSave: (edited) async {
+        try {
+          final saved =
+              await AuthService.instance.reminderRepo.updateReminder(edited);
+          if (!mounted) return;
+          setState(() {
+            _reminders = _reminders
+                .map((r) => r.id == saved.id ? saved : r)
+                .toList()
+              ..sort((a, b) => a.dueDate.compareTo(b.dueDate));
+          });
+        } catch (e) {
+          debugPrint('Update reminder error: $e');
+          _showError('Could not update reminder.');
+        }
+      },
+    );
+  }
+
+  Future<void> _handleDeleteReminder(Reminder reminder) async {
+    try {
+      await AuthService.instance.reminderRepo.deleteReminder(reminder.id);
+      if (!mounted) return;
+      setState(() {
+        _reminders = _reminders.where((r) => r.id != reminder.id).toList();
+      });
+    } catch (e) {
+      debugPrint('Delete reminder error: $e');
+      _showError('Could not delete reminder.');
+    }
+  }
+
+  void _openCompleteReminder(Reminder reminder) {
+    QuickModals.showLogCostSheet(
+      context: context,
+      completedReminderTitle: reminder.title,
+      onSubmit: (title, cost, isoDate, notes) async {
+        final targetVehicleId = _vehicle.id;
+        if (targetVehicleId.isEmpty) return;
+
+        try {
+          final expenseRecord = ServiceRecord(
+            id: '',
+            vehicleId: targetVehicleId,
+            title: title,
+            serviceDate: isoDate,
+            costAmount: cost,
+            category: 'Repair',
+            notes: notes.isNotEmpty
+                ? notes
+                : (reminder.description ?? ''),
+          );
+
+          final savedExpense = await AuthService.instance.serviceRepo
+              .addService(targetVehicleId, expenseRecord);
+          await AuthService.instance.reminderRepo
+              .toggleReminder(reminder.id, true);
+
+          if (!mounted || _vehicle.id != targetVehicleId) return;
+          setState(() {
+            _expenses = [savedExpense, ..._expenses];
+            _reminders = _reminders
+                .map((r) =>
+                    r.id == reminder.id ? r.copyWith(isCompleted: true) : r)
+                .toList();
+          });
+          _showNotice('Completed and cost added to monthly report.');
+        } catch (e) {
+          debugPrint('Complete reminder error: $e');
+          _showError('Failed to save completion and cost.');
+        }
+      },
+    );
+  }
+
+  void _openLogStandaloneExpense() {
+    if (_vehicle.isEmpty || _vehicle.id.isEmpty) {
+      _openAddVehicleModal();
+      return;
+    }
+    QuickModals.showLogCostSheet(
+      context: context,
+      onSubmit: (title, cost, isoDate, notes) async {
+        final targetVehicleId = _vehicle.id;
+        try {
+          final record = ServiceRecord(
+            id: '',
+            vehicleId: targetVehicleId,
+            title: title,
+            serviceDate: isoDate,
+            costAmount: cost,
+            category: 'Repair',
+            notes: notes,
+          );
+          final saved = await AuthService.instance.serviceRepo
+              .addService(targetVehicleId, record);
+          if (!mounted || _vehicle.id != targetVehicleId) return;
+          setState(() {
+            _expenses = [saved, ..._expenses];
+          });
+          _showNotice('Expense added to monthly report.');
+        } catch (e) {
+          debugPrint('Add expense error: $e');
+          _showError('Could not save expense.');
+        }
+      },
+    );
+  }
+
+  Future<void> _handleDeleteExpense(ServiceRecord record) async {
+    try {
+      await AuthService.instance.serviceRepo.deleteService(record.id);
+      if (!mounted) return;
+      setState(() {
+        _expenses = _expenses.where((e) => e.id != record.id).toList();
+      });
+    } catch (e) {
+      debugPrint('Delete expense error: $e');
+      _showError('Could not delete expense.');
+    }
   }
 
   @override
@@ -213,71 +488,82 @@ class _MainScreenState extends State<MainScreen> {
     return Scaffold(
       backgroundColor: AppColors.canvasDark,
       body: Container(
-        // BMW Studio Charcoal-to-Graphite Background Gradient
         decoration: const BoxDecoration(
           gradient: AppColors.studioBackgroundGradient,
         ),
-        child: Stack(
+        child: Column(
           children: [
-            // 1. PRIMARY SCREEN CONTENT
-            SafeArea(
-              bottom: false,
-              child: IndexedStack(
-                index: _currentIndex,
-                children: [
-                  // 0: Home (Overview)
-                  HomeScreen(
-                    vehicle: _vehicle,
-                    owner: _owner,
-                    services: _services,
-                    fuelRecords: _fuelRecords,
-                    vehicles: _vehicles,
-                    onNavigateTab: _handleTabSelected,
-                    onAddService: _handleAddService,
-                    onAddFuel: _handleAddFuel,
-                    onSwitchVehicle: _handleSwitchVehicle,
-                    onAddVehicle: _handleAddVehiclePrompt,
-                  ),
+            Expanded(
+              child: SafeArea(
+                bottom: false,
+                child: IndexedStack(
+                  index: _currentIndex,
+                  children: [
+                    // 0: Home Overview
+                    HomeScreen(
+                      vehicle: _vehicle,
+                      owner: _owner,
+                      vehicles: _vehicles,
+                      reminders: _reminders,
+                      expenses: _expenses,
+                      onNavigateTab: _handleTabSelected,
+                      onOpenVehicleSelector: _openVehicleSelector,
+                      onAddVehicle: _openAddVehicleModal,
+                      onAddReminder: _openAddReminder,
+                      onCompleteReminder: _openCompleteReminder,
+                      onLogExpense: _openLogStandaloneExpense,
+                      onEditPuc: _openEditPuc,
+                      onEditInsurance: _openEditInsurance,
+                      onEditDl: _openEditDl,
+                    ),
 
-                  // 1: Maintenance (Service & Repairs)
-                  MaintenanceScreen(
-                    vehicle: _vehicle,
-                    services: _services,
-                    onAddService: _handleAddService,
-                    onAddVehicle: _handleAddVehiclePrompt,
-                  ),
+                    // 1: Checkups & Monthly Finance Report
+                    MaintenanceScreen(
+                      vehicle: _vehicle,
+                      reminders: _reminders,
+                      expenses: _expenses,
+                      onOpenVehicleSelector: _openVehicleSelector,
+                      onAddVehicle: _openAddVehicleModal,
+                      onAddReminder: _openAddReminder,
+                      onEditReminder: _openEditReminder,
+                      onDeleteReminder: _handleDeleteReminder,
+                      onCompleteReminder: _openCompleteReminder,
+                      onLogExpense: _openLogStandaloneExpense,
+                      onDeleteExpense: _handleDeleteExpense,
+                    ),
 
-                  // 2: My Vehicle (Details & Documents)
-                  ProfileScreen(
-                    vehicle: _vehicle,
-                    owner: _owner,
-                    fuelRecords: _fuelRecords,
-                    onUpdateOdometer: _handleUpdateOdometer,
-                    onAddVehicle: _handleAddVehiclePrompt,
-                  ),
-                ],
-              ),
-            ),
+                    // 2: Vehicle & Manual Renewals
+                    ProfileScreen(
+                      vehicle: _vehicle,
+                      owner: _owner,
+                      onOpenVehicleSelector: _openVehicleSelector,
+                      onAddVehicle: _openAddVehicleModal,
+                      onEditVehicle: _openEditVehicleModal,
+                      onArchiveVehicle: _handleArchiveActiveVehicle,
+                      onEditPuc: _openEditPuc,
+                      onEditInsurance: _openEditInsurance,
+                      onEditDl: _openEditDl,
+                    ),
 
-            // 2. SUBTLE VIGNETTE BEHIND THE CAPSULE (Fixed Position)
-            const Positioned(
-              bottom: 0,
-              left: 0,
-              right: 0,
-              child: BottomVignetteOverlay(),
-            ),
-
-            // 3. FROSTED GLASS CAPSULE FLOATING BOTTOM NAVIGATION (Fixed Position)
-            Positioned(
-              bottom: MediaQuery.of(context).padding.bottom + 16,
-              left: 0,
-              right: 0,
-              child: Center(
-                child: FrostedBottomNavBar(
-                  selectedIndex: _currentIndex,
-                  onTabSelected: _handleTabSelected,
+                    // 3: Account Profile & Garage
+                    UserProfileScreen(
+                      owner: _owner,
+                      activeVehicle: _vehicle,
+                      vehicles: _vehicles,
+                      onSwitchVehicle: _handleSwitchVehicle,
+                      onAddVehicle: _openAddVehicleModal,
+                      onEditOwnerName: _openEditOwnerName,
+                      onEditDl: _openEditDl,
+                    ),
+                  ],
                 ),
               ),
+            ),
+
+            // Fixed Bottom Navigation Bar with Thin Divider
+            FixedBottomNavBar(
+              selectedIndex: _currentIndex,
+              onTabSelected: _handleTabSelected,
             ),
           ],
         ),

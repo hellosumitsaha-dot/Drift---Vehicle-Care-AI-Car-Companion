@@ -5,6 +5,7 @@ import '../models/vehicle_model.dart';
 abstract class ReminderRepository {
   Future<List<Reminder>> fetchReminders(String vehicleId);
   Future<Reminder> addReminder(Reminder reminder);
+  Future<Reminder> updateReminder(Reminder reminder);
   Future<void> toggleReminder(String id, bool isCompleted);
   Future<void> deleteReminder(String id);
 }
@@ -26,7 +27,9 @@ class SupabaseReminderRepository implements ReminderRepository {
           .eq('vehicle_id', vehicleId)
           .order('due_date', ascending: true);
 
-      return rows.map((r) => Reminder.fromSupabase(r as Map<String, dynamic>)).toList();
+      return rows
+          .map((r) => Reminder.fromSupabase(r as Map<String, dynamic>))
+          .toList();
     } catch (e) {
       debugPrint('SupabaseReminderRepository fetchReminders error: $e');
       return [];
@@ -48,6 +51,26 @@ class SupabaseReminderRepository implements ReminderRepository {
       return Reminder.fromSupabase(row);
     } catch (e) {
       debugPrint('SupabaseReminderRepository addReminder error: $e');
+      rethrow;
+    }
+  }
+
+  @override
+  Future<Reminder> updateReminder(Reminder reminder) async {
+    try {
+      final map = reminder.toSupabaseMap();
+      map.remove('id');
+
+      final row = await _client
+          .from('reminders')
+          .update(map)
+          .eq('id', reminder.id)
+          .select()
+          .single();
+
+      return Reminder.fromSupabase(row);
+    } catch (e) {
+      debugPrint('SupabaseReminderRepository updateReminder error: $e');
       rethrow;
     }
   }

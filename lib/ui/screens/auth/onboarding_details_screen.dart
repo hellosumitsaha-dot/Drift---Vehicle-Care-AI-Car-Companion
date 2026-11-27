@@ -5,8 +5,9 @@ import '../../../core/services/auth_service.dart';
 import '../../../core/theme/app_colors.dart';
 import '../main_screen.dart';
 
-/// Screen 3: Collects essential basic details (Owner Name, Car Name, RC, Odometer, Fuel Type)
-/// before entering the main app and displaying all screens.
+/// Collects essential basic details for a new user or first vehicle setup:
+/// Email (read-only), Owner Full Name, Car Name/Model, Registration Number, Fuel Type.
+/// Odometer tracking is intentionally excluded per app simplification.
 class OnboardingDetailsScreen extends StatefulWidget {
   final String initialEmail;
   final String? initialName;
@@ -18,7 +19,8 @@ class OnboardingDetailsScreen extends StatefulWidget {
   });
 
   @override
-  State<OnboardingDetailsScreen> createState() => _OnboardingDetailsScreenState();
+  State<OnboardingDetailsScreen> createState() =>
+      _OnboardingDetailsScreenState();
 }
 
 class _OnboardingDetailsScreenState extends State<OnboardingDetailsScreen> {
@@ -26,7 +28,6 @@ class _OnboardingDetailsScreenState extends State<OnboardingDetailsScreen> {
   late final TextEditingController _nameController;
   late final TextEditingController _vehicleNameController;
   late final TextEditingController _regController;
-  late final TextEditingController _odoController;
   String _selectedFuelType = 'Petrol';
   bool _isSubmitting = false;
 
@@ -39,7 +40,6 @@ class _OnboardingDetailsScreenState extends State<OnboardingDetailsScreen> {
     _nameController = TextEditingController(text: widget.initialName ?? '');
     _vehicleNameController = TextEditingController();
     _regController = TextEditingController();
-    _odoController = TextEditingController();
   }
 
   @override
@@ -48,7 +48,6 @@ class _OnboardingDetailsScreenState extends State<OnboardingDetailsScreen> {
     _nameController.dispose();
     _vehicleNameController.dispose();
     _regController.dispose();
-    _odoController.dispose();
     super.dispose();
   }
 
@@ -57,13 +56,12 @@ class _OnboardingDetailsScreenState extends State<OnboardingDetailsScreen> {
 
     final ownerName = _nameController.text.trim();
     final vehicleName = _vehicleNameController.text.trim();
-    final regNum = _regController.text.trim();
-    final odoKm = double.tryParse(_odoController.text.trim()) ?? 18420.0;
+    final regNum = _regController.text.trim().toUpperCase();
 
     if (ownerName.isEmpty || vehicleName.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
-          content: Text('Please provide your name and vehicle model.'),
+          content: Text('Please enter your name and car model.'),
           backgroundColor: AppColors.statusRedBadgeBg,
           behavior: SnackBarBehavior.floating,
         ),
@@ -71,53 +69,43 @@ class _OnboardingDetailsScreenState extends State<OnboardingDetailsScreen> {
       return;
     }
 
-    HapticFeedback.heavyImpact();
+    HapticFeedback.mediumImpact();
     setState(() => _isSubmitting = true);
 
-    // Build the initialized models with user-provided details
-    final updatedOwner = Owner(
+    final owner = Owner(
       fullName: ownerName,
-      email: widget.initialEmail.isNotEmpty ? widget.initialEmail : '',
-      phone: '',
-      address: '',
+      email: widget.initialEmail.trim(),
     );
 
-    final updatedVehicle = Vehicle(
+    final vehicle = Vehicle(
       id: '',
       name: vehicleName,
       make: vehicleName.split(' ').first,
       model: vehicleName,
-      year: DateTime.now().year,
       registrationNumber: regNum,
-      currentOdometer: odoKm,
-      dailyKm: 0.0,
-      totalKm: odoKm,
       fuelType: _selectedFuelType,
-      lastOilChangeDate: 'N/A',
-      lastOilChangeKm: 0.0,
-      nextServiceDueDate: 'Pending',
-      nextServiceDueKm: odoKm + 10000,
-      tyrePressureFrontPsi: 32.0,
-      tyrePressureRearPsi: 32.0,
-      tyreCondition: 'Good',
-      batteryHealthPct: 100,
-      warrantyExpiryDate: 'N/A',
-      freeServiceTracking: 'N/A',
-      rcNumber: regNum,
-      insuranceExpiryDate: 'N/A',
-      insuranceDaysLeft: 0,
-      pucExpiryDate: 'N/A',
-      pucDaysLeft: 0,
-      drivingLicenceNumber: '',
-      drivingLicenceExpiry: '',
-      fastagBalance: 0.0,
     );
 
-    // Save profile and vehicle data to Supabase and Local Cache
     try {
-      await AuthService.instance.saveUserData(
-        vehicle: updatedVehicle,
-        owner: updatedOwner,
+      final saved = await AuthService.instance.saveUserData(
+        vehicle: vehicle,
+        owner: owner,
+      );
+      if (!mounted) return;
+
+      Navigator.of(context).pushAndRemoveUntil(
+        PageRouteBuilder(
+          transitionDuration: const Duration(milliseconds: 500),
+          pageBuilder: (context, anim, secAnim) => MainScreen(
+            initialVehicle: saved.vehicle,
+            initialOwner: saved.owner,
+            allVehicles: [saved.vehicle],
+          ),
+          transitionsBuilder: (context, animation, secAnim, child) {
+            return FadeTransition(opacity: animation, child: child);
+          },
+        ),
+        (route) => false,
       );
     } catch (e) {
       debugPrint('Onboarding save error: $e');
@@ -125,7 +113,7 @@ class _OnboardingDetailsScreenState extends State<OnboardingDetailsScreen> {
       setState(() => _isSubmitting = false);
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text('Failed to save vehicle: $e'),
+          content: Text('Could not save setup: $e'),
           backgroundColor: AppColors.statusRedBadgeBg,
           action: SnackBarAction(
             label: 'Retry',
@@ -135,24 +123,7 @@ class _OnboardingDetailsScreenState extends State<OnboardingDetailsScreen> {
           behavior: SnackBarBehavior.floating,
         ),
       );
-      return;
     }
-
-    if (!mounted) return;
-    Navigator.of(context).pushAndRemoveUntil(
-      PageRouteBuilder(
-        transitionDuration: const Duration(milliseconds: 500),
-        pageBuilder: (context, anim, secAnim) => MainScreen(
-          initialVehicle: updatedVehicle,
-          initialOwner: updatedOwner,
-          allVehicles: [updatedVehicle],
-        ),
-        transitionsBuilder: (context, animation, secAnim, child) {
-          return FadeTransition(opacity: animation, child: child);
-        },
-      ),
-      (route) => false,
-    );
   }
 
   @override
@@ -166,38 +137,36 @@ class _OnboardingDetailsScreenState extends State<OnboardingDetailsScreen> {
         child: SafeArea(
           child: Column(
             children: [
-              // 1. TOP APP BAR / BACK ROW
+              // Top Back Row
               Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
                 child: Row(
                   children: [
                     IconButton(
-                      icon: const Icon(Icons.arrow_back_ios_new_rounded, color: AppColors.whitePrimary, size: 20),
+                      icon: const Icon(
+                        Icons.arrow_back_ios_new_rounded,
+                        color: AppColors.whitePrimary,
+                        size: 20,
+                      ),
                       onPressed: () => Navigator.of(context).pop(),
                     ),
                     const Spacer(),
-                    Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-                      decoration: BoxDecoration(
-                        color: AppColors.surfaceElevated,
-                        borderRadius: BorderRadius.circular(16),
-                        border: Border.all(color: AppColors.surfaceElevatedBorder, width: 1),
-                      ),
-                      child: const Text(
-                        'STEP 2 OF 2',
-                        style: TextStyle(
-                          color: AppColors.textMuted,
-                          fontSize: 10,
-                          fontWeight: FontWeight.w700,
-                          letterSpacing: 0.8,
-                        ),
+                    const Text(
+                      'ACCOUNT SETUP',
+                      style: TextStyle(
+                        color: AppColors.textMuted,
+                        fontSize: 11,
+                        fontWeight: FontWeight.w600,
+                        letterSpacing: 1.0,
                       ),
                     ),
+                    const SizedBox(width: 8),
                   ],
                 ),
               ),
 
-              // 2. SCROLLABLE FORM FIELDS
+              // Scrollable Form Fields
               Expanded(
                 child: SingleChildScrollView(
                   physics: const BouncingScrollPhysics(),
@@ -205,87 +174,60 @@ class _OnboardingDetailsScreenState extends State<OnboardingDetailsScreen> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      const SizedBox(height: 10),
-
-                      // Title & Subtitle
+                      const SizedBox(height: 8),
                       const Text(
-                        'Vehicle & Profile Setup',
+                        'Set Up Your Vehicle',
                         style: TextStyle(
                           fontFamily: 'sans-serif',
                           color: AppColors.whitePrimary,
                           fontSize: 26,
-                          fontWeight: FontWeight.w900,
+                          fontWeight: FontWeight.w800,
                           letterSpacing: -0.5,
                         ),
                       ),
                       const SizedBox(height: 6),
                       const Text(
-                        'Enter your vehicle details to personalize your telemetry, service logs, and maintenance tracker.',
+                        'Add your first vehicle to manage repair checkups, costs, and document renewals.',
                         style: TextStyle(
                           color: AppColors.textMuted,
                           fontSize: 13,
-                          fontWeight: FontWeight.w400,
-                          height: 1.35,
+                          height: 1.4,
                         ),
                       ),
-
                       const SizedBox(height: 24),
 
-                      // Input 0: Google Account (Email) - Read Only
                       _buildInputField(
                         controller: _emailController,
                         label: 'Google Account (Email)',
                         hint: '',
-                        icon: Icons.alternate_email_rounded,
                         readOnly: true,
                       ),
-
                       const SizedBox(height: 16),
 
-                      // Input 1: Owner Name
                       _buildInputField(
                         controller: _nameController,
                         label: 'Owner Full Name',
-                        hint: 'e.g. John Doe',
-                        icon: Icons.person_outline_rounded,
+                        hint: 'Enter your full name',
                       ),
-
                       const SizedBox(height: 16),
 
-                      // Input 2: Vehicle Name / Model
                       _buildInputField(
                         controller: _vehicleNameController,
                         label: 'Car Name & Model',
-                        hint: 'e.g. Honda City, Porsche 911',
-                        icon: Icons.directions_car_outlined,
+                        hint: 'e.g. Honda City, Hyundai Creta',
                       ),
-
                       const SizedBox(height: 16),
 
-                      // Input 3: Registration Plate Number
                       _buildInputField(
                         controller: _regController,
-                        label: 'Registration Number (RC)',
+                        label: 'Registration Number (Optional)',
                         hint: 'e.g. MH01AB1234',
-                        icon: Icons.badge_outlined,
+                        textCapitalization: TextCapitalization.characters,
                       ),
+                      const SizedBox(height: 20),
 
-                      const SizedBox(height: 16),
-
-                      // Input 4: Current Odometer
-                      _buildInputField(
-                        controller: _odoController,
-                        label: 'Current Odometer (km)',
-                        hint: 'e.g. 15000',
-                        icon: Icons.speed_rounded,
-                        keyboardType: TextInputType.number,
-                      ),
-
-                      const SizedBox(height: 18),
-
-                      // Fuel / Powertrain Type Selector
                       const Text(
-                        'Powertrain Type',
+                        'Fuel Type',
                         style: TextStyle(
                           color: AppColors.textSecondary,
                           fontSize: 12,
@@ -293,34 +235,38 @@ class _OnboardingDetailsScreenState extends State<OnboardingDetailsScreen> {
                         ),
                       ),
                       const SizedBox(height: 8),
-
                       Row(
                         children: _fuelTypes.map((fuel) {
                           final isSelected = _selectedFuelType == fuel;
                           return Expanded(
                             child: Padding(
-                              padding: const EdgeInsets.symmetric(horizontal: 3),
+                              padding:
+                                  const EdgeInsets.symmetric(horizontal: 3),
                               child: InkWell(
-                                onTap: () {
-                                  setState(() => _selectedFuelType = fuel);
-                                },
+                                onTap: () =>
+                                    setState(() => _selectedFuelType = fuel),
                                 borderRadius: BorderRadius.circular(14),
                                 child: Container(
-                                  height: 40,
+                                  height: 42,
                                   decoration: BoxDecoration(
-                                    color: isSelected ? AppColors.whitePrimary : AppColors.surfaceElevated,
+                                    color: isSelected
+                                        ? AppColors.whitePrimary
+                                        : AppColors.surfaceElevated,
                                     borderRadius: BorderRadius.circular(14),
                                     border: Border.all(
-                                      color: isSelected ? AppColors.whitePrimary : AppColors.surfaceElevatedBorder,
-                                      width: 1,
+                                      color: isSelected
+                                          ? AppColors.whitePrimary
+                                          : AppColors.surfaceElevatedBorder,
                                     ),
                                   ),
                                   alignment: Alignment.center,
                                   child: Text(
                                     fuel,
                                     style: TextStyle(
-                                      color: isSelected ? AppColors.textDark : AppColors.textSecondary,
-                                      fontSize: 12,
+                                      color: isSelected
+                                          ? AppColors.textDark
+                                          : AppColors.textSecondary,
+                                      fontSize: 12.5,
                                       fontWeight: FontWeight.w700,
                                     ),
                                   ),
@@ -330,34 +276,29 @@ class _OnboardingDetailsScreenState extends State<OnboardingDetailsScreen> {
                           );
                         }).toList(),
                       ),
-
                       const SizedBox(height: 32),
                     ],
                   ),
                 ),
               ),
 
-              // 3. BOTTOM CTA BUTTON
+              // Bottom CTA
               Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 18),
-                child: InkWell(
-                  onTap: _completeSetupAndEnter,
-                  borderRadius: BorderRadius.circular(26),
-                  child: Container(
-                    height: 52,
-                    width: double.infinity,
-                    decoration: BoxDecoration(
-                      color: AppColors.whitePrimary,
-                      borderRadius: BorderRadius.circular(26),
-                      boxShadow: [
-                        BoxShadow(
-                          color: Colors.black.withValues(alpha: 0.35),
-                          blurRadius: 14,
-                          offset: const Offset(0, 4),
-                        ),
-                      ],
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 24, vertical: 18),
+                child: SizedBox(
+                  width: double.infinity,
+                  height: 52,
+                  child: ElevatedButton(
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: AppColors.whitePrimary,
+                      foregroundColor: AppColors.textDark,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(16),
+                      ),
+                      elevation: 0,
                     ),
-                    alignment: Alignment.center,
+                    onPressed: _isSubmitting ? null : _completeSetupAndEnter,
                     child: _isSubmitting
                         ? const SizedBox(
                             width: 22,
@@ -367,25 +308,12 @@ class _OnboardingDetailsScreenState extends State<OnboardingDetailsScreen> {
                               color: AppColors.textDark,
                             ),
                           )
-                        : const Row(
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            children: [
-                              Text(
-                                'Start Drifting',
-                                style: TextStyle(
-                                  color: AppColors.textDark,
-                                  fontSize: 15,
-                                  fontWeight: FontWeight.w800,
-                                  letterSpacing: -0.2,
-                                ),
-                              ),
-                              SizedBox(width: 8),
-                              Icon(
-                                Icons.arrow_forward_rounded,
-                                color: AppColors.textDark,
-                                size: 18,
-                              ),
-                            ],
+                        : const Text(
+                            'Continue',
+                            style: TextStyle(
+                              fontSize: 15,
+                              fontWeight: FontWeight.w700,
+                            ),
                           ),
                   ),
                 ),
@@ -401,9 +329,8 @@ class _OnboardingDetailsScreenState extends State<OnboardingDetailsScreen> {
     required TextEditingController controller,
     required String label,
     required String hint,
-    required IconData icon,
-    TextInputType keyboardType = TextInputType.text,
     bool readOnly = false,
+    TextCapitalization textCapitalization = TextCapitalization.words,
   }) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -421,28 +348,21 @@ class _OnboardingDetailsScreenState extends State<OnboardingDetailsScreen> {
           height: 50,
           padding: const EdgeInsets.symmetric(horizontal: 14),
           decoration: BoxDecoration(
-            gradient: AppColors.cardGradient,
-            borderRadius: BorderRadius.circular(16),
+            color: AppColors.surfaceCard,
+            borderRadius: BorderRadius.circular(14),
             border: Border.all(
               color: readOnly
                   ? AppColors.surfaceElevatedBorder
                   : AppColors.surfaceCardBorder,
-              width: 1,
             ),
           ),
           child: Row(
             children: [
-              Icon(
-                icon,
-                size: 18,
-                color: readOnly ? AppColors.textMuted : AppColors.textSecondary,
-              ),
-              const SizedBox(width: 10),
               Expanded(
                 child: TextField(
                   controller: controller,
                   readOnly: readOnly,
-                  keyboardType: keyboardType,
+                  textCapitalization: textCapitalization,
                   style: TextStyle(
                     color: readOnly
                         ? AppColors.textSecondary
