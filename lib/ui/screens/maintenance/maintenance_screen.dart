@@ -230,10 +230,17 @@ class _MaintenanceScreenState extends State<MaintenanceScreen> {
 
           const SizedBox(height: 20),
 
-          if (_selectedSection == 0)
-            _buildRemindersSection(pendingReminders)
-          else
-            _buildMonthlyReportSection(),
+          AnimatedSwitcher(
+            duration: const Duration(milliseconds: 240),
+            switchInCurve: Curves.easeInOutCubic,
+            switchOutCurve: Curves.easeInOutCubic,
+            child: KeyedSubtree(
+              key: ValueKey<int>(_selectedSection),
+              child: _selectedSection == 0
+                  ? _buildRemindersSection(pendingReminders)
+                  : _buildMonthlyReportSection(),
+            ),
+          ),
 
           const SizedBox(height: 28),
         ],

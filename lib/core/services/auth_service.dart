@@ -8,6 +8,7 @@ import '../repositories/auth_repository.dart';
 import '../repositories/reminder_repository.dart';
 import '../repositories/service_repository.dart';
 import '../repositories/vehicle_repository.dart';
+import 'gear_chat_service.dart';
 
 /// Singleton Service managing:
 /// 1. Supabase Initialization & Google Auth
@@ -38,6 +39,16 @@ class AuthService {
   late final ServiceRepository serviceRepo = SupabaseServiceRepository();
   late final ReminderRepository reminderRepo = SupabaseReminderRepository();
 
+  /// Whether [Supabase.instance] has been initialized in this runtime.
+  static bool get isSupabaseInitialized {
+    try {
+      Supabase.instance.client;
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
   User? get currentUser {
     try {
       return Supabase.instance.client.auth.currentUser;
@@ -46,8 +57,27 @@ class AuthService {
     }
   }
 
+  static Future<void>? _initFuture;
+
+  /// Kick off background initialization without blocking the first frame.
+  static void startInitialization() {
+    _initFuture ??= initialize();
+  }
+
+  /// Awaits any in-flight startup initialization started via [startInitialization].
+  static Future<void> ensureInitialized() async {
+    final pending = _initFuture;
+    if (pending != null) {
+      await pending;
+    }
+  }
+
   /// Initialize Supabase and Google Sign In on app startup
-  static Future<void> initialize() async {
+  static Future<void> initialize() {
+    return _initFuture ??= _performInitialize();
+  }
+
+  static Future<void> _performInitialize() async {
     try {
       await Supabase.initialize(
         url: supabaseUrl,
@@ -104,8 +134,13 @@ class AuthService {
         (email.contains('@') ? email.split('@').first : '');
 
     // 1. Obtain Google Auth credentials (tokens) and exchange with Supabase
-    try {
+    if (isSupabaseInitialized) {
       final idToken = account.authentication.idToken;
+      if (idToken == null || idToken.isEmpty) {
+        throw Exception(
+          'Google authentication token unavailable. Please try again.',
+        );
+      }
       String? accessToken;
       try {
         final authz = await account.authorizationClient
@@ -115,16 +150,12 @@ class AuthService {
         accessToken = authz.accessToken;
       } catch (_) {}
 
-      if (idToken != null) {
-        await Supabase.instance.client.auth.signInWithIdToken(
-          provider: OAuthProvider.google,
-          idToken: idToken,
-          accessToken: accessToken,
-        );
-        debugPrint('AuthService: Supabase Google token exchange success.');
-      }
-    } catch (authError) {
-      debugPrint('AuthService: Supabase token exchange notice: $authError');
+      await Supabase.instance.client.auth.signInWithIdToken(
+        provider: OAuthProvider.google,
+        idToken: idToken,
+        accessToken: accessToken,
+      );
+      debugPrint('AuthService: Supabase Google token exchange success.');
     }
 
     // 2. Save session state locally & mark not explicitly signed out
@@ -133,6 +164,14 @@ class AuthService {
     await prefs.setBool(keyExplicitlySignedOut, false);
     await prefs.setString(_keyUserEmail, email);
     await prefs.setString(_keyUserName, displayName);
+
+    final activeUid = currentUser?.id;
+    if (activeUid != null && activeUid.isNotEmpty) {
+      if (GearChatService.instance.sessionUserId != null &&
+          GearChatService.instance.sessionUserId != activeUid) {
+        GearChatService.instance.clearSession();
+      }
+    }
 
     return (email: email, displayName: displayName);
   }
@@ -163,23 +202,10 @@ class AuthService {
     return null;
   }
 
-  /// Executes Google Sign-In workflow:
-  /// FIRST tries attemptLightweightAuthentication().
-  /// Only if lightweight auth fails/throws, falls back to full authenticate().
+  /// Executes explicit button-initiated Google Sign-In workflow via [authenticate]
+  /// (Android `GetSignInWithGoogleOption`), ensuring every Google account on the
+  /// device appears in the chooser — even immediately after account deletion.
   Future<({String email, String displayName})?> signInWithGoogle() async {
-    try {
-      final account =
-          await GoogleSignIn.instance.attemptLightweightAuthentication();
-      if (account != null) {
-        debugPrint(
-            'AuthService: signInWithGoogle: lightweight authentication succeeded.');
-        return await _processGoogleAccount(account);
-      }
-    } catch (e) {
-      debugPrint(
-          'AuthService: signInWithGoogle: lightweight auth failed/unavailable: $e');
-    }
-
     try {
       final GoogleSignInAccount account =
           await GoogleSignIn.instance.authenticate(
@@ -200,55 +226,6 @@ class AuthService {
     }
   }
 
-  /// Completely wipes all customer profiles and vehicles from both Supabase and local cache
-  Future<void> wipeAllCustomerDatabase() async {
-    try {
-      final supaClient = Supabase.instance.client;
-      try {
-        await supaClient
-            .from('vehicles')
-            .delete()
-            .neq('user_id', '00000000-0000-0000-0000-000000000000');
-      } catch (e) {
-        debugPrint('AuthService: wipe vehicles Supabase notice: $e');
-      }
-      try {
-        await supaClient
-            .from('profiles')
-            .delete()
-            .neq('id', '00000000-0000-0000-0000-000000000000');
-      } catch (e) {
-        debugPrint('AuthService: wipe profiles Supabase notice: $e');
-      }
-    } catch (e) {
-      debugPrint('AuthService: wipeAllCustomerDatabase error: $e');
-    }
-
-    final prefs = await SharedPreferences.getInstance();
-    final allKeys = prefs.getKeys().toList();
-    for (final key in allKeys) {
-      if (key.startsWith(_keyVehiclePrefix) ||
-          key.startsWith(_keyVehiclesListPrefix) ||
-          key.startsWith(_keyOwnerPrefix) ||
-          key == _keyUserEmail ||
-          key == _keyUserName ||
-          key == _keyIsSignedIn ||
-          key == _keyActiveVehicleId) {
-        await prefs.remove(key);
-      }
-    }
-    debugPrint('AuthService: All customer data wiped cleanly.');
-  }
-
-  /// Executes email-based sign in
-  Future<String> signInWithEmail(String rawEmail) async {
-    final email = rawEmail.trim();
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setBool(_keyIsSignedIn, true);
-    await prefs.setString(_keyUserEmail, email);
-    return email;
-  }
-
   /// Fetches saved vehicles and owner data for [email].
   /// Queries Supabase live as source of truth, with local read cache fallback when offline.
   Future<({Vehicle? vehicle, Owner? owner, List<Vehicle> allVehicles})>
@@ -261,16 +238,24 @@ class AuthService {
     final List<Vehicle> allVehicles = [];
 
     // 1. Live sync from Supabase first if reachable
-    try {
-      final supaClient = Supabase.instance.client;
+    if (isSupabaseInitialized) {
+      try {
+        final supaClient = Supabase.instance.client;
+        final activeUid = supaClient.auth.currentUser?.id;
 
-      final profileRes = await supaClient
-          .from('profiles')
-          .select()
-          .eq('email', cleanEmail)
-          .maybeSingle();
+        final profileRes = activeUid != null
+            ? await supaClient
+                .from('profiles')
+                .select()
+                .eq('id', activeUid)
+                .maybeSingle()
+            : await supaClient
+                .from('profiles')
+                .select()
+                .eq('email', cleanEmail)
+                .maybeSingle();
 
-      if (profileRes != null) {
+        if (profileRes != null) {
         foundOwner = Owner.fromSupabase(profileRes);
         final userId = profileRes['id']?.toString();
 
@@ -318,8 +303,9 @@ class AuthService {
           );
         }
       }
-    } catch (e) {
-      debugPrint('AuthService: Supabase query notice: $e');
+      } catch (e) {
+        debugPrint('AuthService: Supabase query notice: $e');
+      }
     }
 
     // 2. Offline / test fallback to local read cache
@@ -384,11 +370,14 @@ class AuthService {
     var persistedOwner = owner;
     var persistedVehicle = vehicle;
 
-    // 1. Persist to Supabase Database
-    try {
+    // 1. Persist to Supabase Database (required in production when Supabase is active)
+    if (isSupabaseInitialized) {
       final supaClient = Supabase.instance.client;
       final supaUser = supaClient.auth.currentUser;
-      final userId = supaUser?.id ?? _generateDeterministicUuid(cleanEmail);
+      if (supaUser == null) {
+        throw StateError('Authentication session expired. Please sign in again.');
+      }
+      final userId = supaUser.id;
 
       persistedOwner = owner.copyWith(id: userId, email: cleanEmail);
 
@@ -402,6 +391,7 @@ class AuthService {
             .select('id')
             .eq('user_id', userId)
             .eq('registration_number', vehicle.registrationNumber.trim())
+            .isFilter('archived_at', null)
             .maybeSingle();
       }
 
@@ -427,8 +417,6 @@ class AuthService {
 
       await prefs.setString(_keyActiveVehicleId, persistedVehicle.id);
       debugPrint('AuthService: Saved profile and vehicle to Supabase.');
-    } catch (e) {
-      debugPrint('AuthService: Supabase cloud save notice: $e');
     }
 
     // 2. Update local read cache
@@ -501,21 +489,75 @@ class AuthService {
     await prefs.remove(_keyUserEmail);
     await prefs.remove(_keyUserName);
     await prefs.remove(_keyActiveVehicleId);
+    GearChatService.instance.clearSession();
     debugPrint('AuthService: User signed out successfully.');
   }
 
-  /// Generates a valid RFC4122 v4 UUID string deterministically from an input string
-  String _generateDeterministicUuid(String input) {
-    final bytes = List<int>.filled(16, 0);
-    var h = 0x811c9dc5;
-    for (var i = 0; i < input.length; i++) {
-      h = (h ^ input.codeUnitAt(i)) * 0x01000193 & 0xFFFFFFFF;
-      bytes[i % 16] ^= (h & 0xFF);
-      bytes[(i + 7) % 16] ^= ((h >> 8) & 0xFF);
+  /// Permanently deletes the authenticated user's Supabase Auth account and all
+  /// associated cloud records via the `delete-account` Edge Function, then clears
+  /// all Google/Supabase sessions and local device caches so next login starts fresh.
+  Future<void> deleteAccount() async {
+    final supaClient = Supabase.instance.client;
+    var session = supaClient.auth.currentSession;
+    if (session == null) {
+      try {
+        final refreshed = await supaClient.auth.refreshSession();
+        session = refreshed.session;
+      } catch (_) {}
     }
-    bytes[6] = (bytes[6] & 0x0F) | 0x40;
-    bytes[8] = (bytes[8] & 0x3F) | 0x80;
-    final hex = bytes.map((b) => b.toRadixString(16).padLeft(2, '0')).join();
-    return '${hex.substring(0, 8)}-${hex.substring(8, 12)}-${hex.substring(12, 16)}-${hex.substring(16, 20)}-${hex.substring(20, 32)}';
+    if (session == null) {
+      throw Exception(
+        'Please sign in with an active internet connection to delete your account.',
+      );
+    }
+
+    final response = await supaClient.functions.invoke(
+      'delete-account',
+      headers: {'Authorization': 'Bearer ${session.accessToken}'},
+    );
+
+    if (response.status < 200 || response.status >= 300) {
+      throw Exception('Account deletion failed (status ${response.status}).');
+    }
+
+    final data = response.data;
+    if (data is Map && data['deleted'] != true) {
+      throw Exception(
+        data['error']?.toString() ?? 'Could not confirm account deletion.',
+      );
+    }
+
+    try {
+      await supaClient.auth.signOut();
+    } catch (_) {}
+
+    // Clear Credential Manager state cleanly without revoking Play Services
+    // access so the deleted email remains selectable right away on re-login.
+    try {
+      await GoogleSignIn.instance.signOut();
+    } catch (_) {}
+
+    await clearAllLocalAccountCache();
+    debugPrint('AuthService: Account and local cache permanently deleted.');
+  }
+
+  /// Clears all locally cached vehicle, owner, and session keys from device storage.
+  Future<void> clearAllLocalAccountCache() async {
+    final prefs = await SharedPreferences.getInstance();
+    final allKeys = prefs.getKeys().toList();
+    for (final key in allKeys) {
+      if (key.startsWith(_keyVehiclePrefix) ||
+          key.startsWith(_keyVehiclesListPrefix) ||
+          key.startsWith(_keyOwnerPrefix) ||
+          key == _keyUserEmail ||
+          key == _keyUserName ||
+          key == _keyIsSignedIn ||
+          key == _keyActiveVehicleId) {
+        await prefs.remove(key);
+      }
+    }
+    await prefs.setBool(_keyIsSignedIn, false);
+    await prefs.setBool(keyExplicitlySignedOut, true);
+    GearChatService.instance.clearSession();
   }
 }

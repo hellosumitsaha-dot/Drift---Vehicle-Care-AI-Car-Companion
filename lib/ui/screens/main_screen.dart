@@ -1,9 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import '../../core/models/gear_chat_model.dart';
 import '../../core/models/vehicle_model.dart';
+import '../../core/navigation/fade_route.dart';
 import '../../core/services/auth_service.dart';
 import '../../core/theme/app_colors.dart';
 import '../widgets/fixed_bottom_nav_bar.dart';
+import '../widgets/gear_chat_sheet.dart';
 import '../widgets/quick_modals.dart';
 import 'home/home_screen.dart';
 import 'maintenance/maintenance_screen.dart';
@@ -16,12 +19,16 @@ class MainScreen extends StatefulWidget {
   final Vehicle? initialVehicle;
   final Owner? initialOwner;
   final List<Vehicle>? allVehicles;
+  final List<Reminder>? initialReminders;
+  final List<ServiceRecord>? initialExpenses;
 
   const MainScreen({
     super.key,
     this.initialVehicle,
     this.initialOwner,
     this.allVehicles,
+    this.initialReminders,
+    this.initialExpenses,
   });
 
   @override
@@ -30,6 +37,7 @@ class MainScreen extends StatefulWidget {
 
 class _MainScreenState extends State<MainScreen> {
   int _currentIndex = 0;
+  final List<bool> _visitedTabs = [true, false, false, false];
 
   late Vehicle _vehicle;
   late Owner _owner;
@@ -48,8 +56,16 @@ class _MainScreenState extends State<MainScreen> {
     _vehicles = widget.allVehicles != null && widget.allVehicles!.isNotEmpty
         ? List.from(widget.allVehicles!)
         : (_vehicle.isEmpty ? [] : [_vehicle]);
+    _reminders = widget.initialReminders != null
+        ? List<Reminder>.from(widget.initialReminders!)
+        : [];
+    _expenses = widget.initialExpenses != null
+        ? List<ServiceRecord>.from(widget.initialExpenses!)
+        : [];
 
-    _loadInitialCloudData();
+    if (widget.initialReminders == null && widget.initialExpenses == null) {
+      _loadInitialCloudData();
+    }
   }
 
   Future<void> _loadInitialCloudData() async {
@@ -114,7 +130,10 @@ class _MainScreenState extends State<MainScreen> {
   void _handleTabSelected(int index) {
     if (_currentIndex != index) {
       HapticFeedback.selectionClick();
-      setState(() => _currentIndex = index);
+      setState(() {
+        _currentIndex = index;
+        _visitedTabs[index] = true;
+      });
     }
   }
 
@@ -483,6 +502,40 @@ class _MainScreenState extends State<MainScreen> {
     }
   }
 
+  void _openGearChat() {
+    final resolvedUid =
+        AuthService.instance.currentUser?.id ??
+        (_owner.id != null && _owner.id!.isNotEmpty ? _owner.id : null) ??
+        _owner.email;
+    if (resolvedUid.trim().isEmpty) return;
+
+    GearChatSheet.show(
+      context: context,
+      userId: resolvedUid,
+      activeVehicleId: _vehicle.id.isNotEmpty ? _vehicle.id : null,
+      onConfirmAction: _handleGearConfirmedAction,
+    );
+  }
+
+  void _handleGearConfirmedAction(GearSuggestedAction action) {
+    switch (action) {
+      case GearSuggestedAction.addReminder:
+        _openAddReminder();
+      case GearSuggestedAction.logCost:
+        _openLogStandaloneExpense();
+      case GearSuggestedAction.editPuc:
+        _openEditPuc();
+      case GearSuggestedAction.editInsurance:
+        _openEditInsurance();
+      case GearSuggestedAction.editDl:
+        _openEditDl();
+      case GearSuggestedAction.openCheckups:
+        _handleTabSelected(1);
+      case GearSuggestedAction.openRenewals:
+        _handleTabSelected(2);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -496,7 +549,7 @@ class _MainScreenState extends State<MainScreen> {
             Expanded(
               child: SafeArea(
                 bottom: false,
-                child: IndexedStack(
+                child: FadeTabStack(
                   index: _currentIndex,
                   children: [
                     // 0: Home Overview
@@ -518,52 +571,59 @@ class _MainScreenState extends State<MainScreen> {
                     ),
 
                     // 1: Checkups & Monthly Finance Report
-                    MaintenanceScreen(
-                      vehicle: _vehicle,
-                      reminders: _reminders,
-                      expenses: _expenses,
-                      onOpenVehicleSelector: _openVehicleSelector,
-                      onAddVehicle: _openAddVehicleModal,
-                      onAddReminder: _openAddReminder,
-                      onEditReminder: _openEditReminder,
-                      onDeleteReminder: _handleDeleteReminder,
-                      onCompleteReminder: _openCompleteReminder,
-                      onLogExpense: _openLogStandaloneExpense,
-                      onDeleteExpense: _handleDeleteExpense,
-                    ),
+                    _visitedTabs[1]
+                        ? MaintenanceScreen(
+                            vehicle: _vehicle,
+                            reminders: _reminders,
+                            expenses: _expenses,
+                            onOpenVehicleSelector: _openVehicleSelector,
+                            onAddVehicle: _openAddVehicleModal,
+                            onAddReminder: _openAddReminder,
+                            onEditReminder: _openEditReminder,
+                            onDeleteReminder: _handleDeleteReminder,
+                            onCompleteReminder: _openCompleteReminder,
+                            onLogExpense: _openLogStandaloneExpense,
+                            onDeleteExpense: _handleDeleteExpense,
+                          )
+                        : const SizedBox.shrink(),
 
                     // 2: Vehicle & Manual Renewals
-                    ProfileScreen(
-                      vehicle: _vehicle,
-                      owner: _owner,
-                      onOpenVehicleSelector: _openVehicleSelector,
-                      onAddVehicle: _openAddVehicleModal,
-                      onEditVehicle: _openEditVehicleModal,
-                      onArchiveVehicle: _handleArchiveActiveVehicle,
-                      onEditPuc: _openEditPuc,
-                      onEditInsurance: _openEditInsurance,
-                      onEditDl: _openEditDl,
-                    ),
+                    _visitedTabs[2]
+                        ? ProfileScreen(
+                            vehicle: _vehicle,
+                            owner: _owner,
+                            onOpenVehicleSelector: _openVehicleSelector,
+                            onAddVehicle: _openAddVehicleModal,
+                            onEditVehicle: _openEditVehicleModal,
+                            onArchiveVehicle: _handleArchiveActiveVehicle,
+                            onEditPuc: _openEditPuc,
+                            onEditInsurance: _openEditInsurance,
+                            onEditDl: _openEditDl,
+                          )
+                        : const SizedBox.shrink(),
 
                     // 3: Account Profile & Garage
-                    UserProfileScreen(
-                      owner: _owner,
-                      activeVehicle: _vehicle,
-                      vehicles: _vehicles,
-                      onSwitchVehicle: _handleSwitchVehicle,
-                      onAddVehicle: _openAddVehicleModal,
-                      onEditOwnerName: _openEditOwnerName,
-                      onEditDl: _openEditDl,
-                    ),
+                    _visitedTabs[3]
+                        ? UserProfileScreen(
+                            owner: _owner,
+                            activeVehicle: _vehicle,
+                            vehicles: _vehicles,
+                            onSwitchVehicle: _handleSwitchVehicle,
+                            onAddVehicle: _openAddVehicleModal,
+                            onEditOwnerName: _openEditOwnerName,
+                            onEditDl: _openEditDl,
+                          )
+                        : const SizedBox.shrink(),
                   ],
                 ),
               ),
             ),
 
-            // Fixed Bottom Navigation Bar with Thin Divider
+            // Fixed Bottom Navigation Bar with Thin Divider & Centered Gear AI
             FixedBottomNavBar(
               selectedIndex: _currentIndex,
               onTabSelected: _handleTabSelected,
+              onGearTap: _openGearChat,
             ),
           ],
         ),

@@ -49,3 +49,4 @@ WHERE g.is_demo = true
     (g.slug = 'drift-demo-auto-works' AND sc.slug IN ('general-service', 'clutch-transmission', 'brake-service'))
   )
 ON CONFLICT DO NOTHING;
+

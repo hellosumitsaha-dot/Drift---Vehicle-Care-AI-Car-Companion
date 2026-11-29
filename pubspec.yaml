@@ -62,7 +62,10 @@ flutter:
 
   # Assets section
   assets:
-    - slider_main/
+    - slider_main/1.jpeg
+    - slider_main/2.jpeg
+    - slider_main/3.jpeg
+    - assets/logo/
 
   # An image asset can refer to one or more resolution-specific "variants", see
   # https://flutter.dev/to/resolution-aware-images

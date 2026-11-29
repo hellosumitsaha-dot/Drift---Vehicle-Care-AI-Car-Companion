@@ -1,9 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+
 import '../../../core/models/vehicle_model.dart';
+import '../../../core/navigation/fade_route.dart';
 import '../../../core/services/auth_service.dart';
 import '../../../core/theme/app_colors.dart';
 import '../main_screen.dart';
+import 'sign_in_screen.dart';
 
 /// Collects essential basic details for a new user or first vehicle setup:
 /// Email (read-only), Owner Full Name, Car Name/Model, Registration Number, Fuel Type.
@@ -30,6 +33,10 @@ class _OnboardingDetailsScreenState extends State<OnboardingDetailsScreen> {
   late final TextEditingController _regController;
   String _selectedFuelType = 'Petrol';
   bool _isSubmitting = false;
+  String? _nameError;
+  String? _vehicleNameError;
+  String? _regError;
+  String? _submitError;
 
   final List<String> _fuelTypes = ['Petrol', 'Diesel', 'Electric', 'Hybrid'];
 
@@ -51,6 +58,22 @@ class _OnboardingDetailsScreenState extends State<OnboardingDetailsScreen> {
     super.dispose();
   }
 
+  Future<void> _handleBackToSignIn() async {
+    if (_isSubmitting) return;
+    await AuthService.instance.signOut();
+    if (!mounted) return;
+    if (Navigator.of(context).canPop()) {
+      Navigator.of(context).pop();
+    } else {
+      Navigator.of(context).pushReplacement(
+        FadePageRoute(
+          duration: const Duration(milliseconds: 360),
+          builder: (context) => const SignInScreen(),
+        ),
+      );
+    }
+  }
+
   Future<void> _completeSetupAndEnter() async {
     if (_isSubmitting) return;
 
@@ -58,24 +81,40 @@ class _OnboardingDetailsScreenState extends State<OnboardingDetailsScreen> {
     final vehicleName = _vehicleNameController.text.trim();
     final regNum = _regController.text.trim().toUpperCase();
 
-    if (ownerName.isEmpty || vehicleName.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Please enter your name and car model.'),
-          backgroundColor: AppColors.statusRedBadgeBg,
-          behavior: SnackBarBehavior.floating,
-        ),
-      );
+    final String? nextNameError = ownerName.isEmpty
+        ? 'Please enter your full name.'
+        : null;
+    final String? nextVehicleError = vehicleName.isEmpty
+        ? 'Please enter your car name & model.'
+        : null;
+    final String? nextRegError =
+        regNum.isNotEmpty && !RegExp(r'^[A-Z0-9\s-]{2,20}$').hasMatch(regNum)
+        ? 'Use only letters, numbers, spaces, or hyphens.'
+        : null;
+
+    if (nextNameError != null ||
+        nextVehicleError != null ||
+        nextRegError != null) {
+      setState(() {
+        _nameError = nextNameError;
+        _vehicleNameError = nextVehicleError;
+        _regError = nextRegError;
+        _submitError = null;
+      });
       return;
     }
+
+    setState(() {
+      _nameError = null;
+      _vehicleNameError = null;
+      _regError = null;
+      _submitError = null;
+    });
 
     HapticFeedback.mediumImpact();
     setState(() => _isSubmitting = true);
 
-    final owner = Owner(
-      fullName: ownerName,
-      email: widget.initialEmail.trim(),
-    );
+    final owner = Owner(fullName: ownerName, email: widget.initialEmail.trim());
 
     final vehicle = Vehicle(
       id: '',
@@ -94,231 +133,268 @@ class _OnboardingDetailsScreenState extends State<OnboardingDetailsScreen> {
       if (!mounted) return;
 
       Navigator.of(context).pushAndRemoveUntil(
-        PageRouteBuilder(
-          transitionDuration: const Duration(milliseconds: 500),
-          pageBuilder: (context, anim, secAnim) => MainScreen(
+        FadePageRoute(
+          duration: const Duration(milliseconds: 420),
+          builder: (context) => MainScreen(
             initialVehicle: saved.vehicle,
             initialOwner: saved.owner,
             allVehicles: [saved.vehicle],
           ),
-          transitionsBuilder: (context, animation, secAnim, child) {
-            return FadeTransition(opacity: animation, child: child);
-          },
         ),
         (route) => false,
       );
     } catch (e) {
       debugPrint('Onboarding save error: $e');
       if (!mounted) return;
-      setState(() => _isSubmitting = false);
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('Could not save setup: $e'),
-          backgroundColor: AppColors.statusRedBadgeBg,
-          action: SnackBarAction(
-            label: 'Retry',
-            textColor: AppColors.whitePrimary,
-            onPressed: _completeSetupAndEnter,
-          ),
-          behavior: SnackBarBehavior.floating,
-        ),
-      );
+      setState(() {
+        _isSubmitting = false;
+        _submitError = 'Could not save setup. Please try again.';
+      });
     }
   }
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: AppColors.canvasDark,
-      body: Container(
-        decoration: const BoxDecoration(
-          gradient: AppColors.studioBackgroundGradient,
-        ),
-        child: SafeArea(
-          child: Column(
-            children: [
-              // Top Back Row
-              Padding(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-                child: Row(
-                  children: [
-                    IconButton(
-                      icon: const Icon(
-                        Icons.arrow_back_ios_new_rounded,
-                        color: AppColors.whitePrimary,
-                        size: 20,
-                      ),
-                      onPressed: () => Navigator.of(context).pop(),
-                    ),
-                    const Spacer(),
-                    const Text(
-                      'ACCOUNT SETUP',
-                      style: TextStyle(
-                        color: AppColors.textMuted,
-                        fontSize: 11,
-                        fontWeight: FontWeight.w600,
-                        letterSpacing: 1.0,
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                  ],
-                ),
-              ),
-
-              // Scrollable Form Fields
-              Expanded(
-                child: SingleChildScrollView(
-                  physics: const BouncingScrollPhysics(),
-                  padding: const EdgeInsets.symmetric(horizontal: 24),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) {
+          _handleBackToSignIn();
+        }
+      },
+      child: Scaffold(
+        backgroundColor: AppColors.canvasDark,
+        body: Container(
+          decoration: const BoxDecoration(
+            gradient: AppColors.studioBackgroundGradient,
+          ),
+          child: SafeArea(
+            child: Column(
+              children: [
+                // Top Back Row
+                Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 16,
+                    vertical: 8,
+                  ),
+                  child: Row(
                     children: [
-                      const SizedBox(height: 8),
-                      const Text(
-                        'Set Up Your Vehicle',
-                        style: TextStyle(
-                          fontFamily: 'sans-serif',
+                      IconButton(
+                        icon: const Icon(
+                          Icons.arrow_back_ios_new_rounded,
                           color: AppColors.whitePrimary,
-                          fontSize: 26,
-                          fontWeight: FontWeight.w800,
-                          letterSpacing: -0.5,
+                          size: 20,
                         ),
+                        onPressed: _handleBackToSignIn,
                       ),
-                      const SizedBox(height: 6),
+                      const Spacer(),
                       const Text(
-                        'Add your first vehicle to manage repair checkups, costs, and document renewals.',
+                        'ACCOUNT SETUP',
                         style: TextStyle(
                           color: AppColors.textMuted,
-                          fontSize: 13,
-                          height: 1.4,
-                        ),
-                      ),
-                      const SizedBox(height: 24),
-
-                      _buildInputField(
-                        controller: _emailController,
-                        label: 'Google Account (Email)',
-                        hint: '',
-                        readOnly: true,
-                      ),
-                      const SizedBox(height: 16),
-
-                      _buildInputField(
-                        controller: _nameController,
-                        label: 'Owner Full Name',
-                        hint: 'Enter your full name',
-                      ),
-                      const SizedBox(height: 16),
-
-                      _buildInputField(
-                        controller: _vehicleNameController,
-                        label: 'Car Name & Model',
-                        hint: 'e.g. Honda City, Hyundai Creta',
-                      ),
-                      const SizedBox(height: 16),
-
-                      _buildInputField(
-                        controller: _regController,
-                        label: 'Registration Number (Optional)',
-                        hint: 'e.g. MH01AB1234',
-                        textCapitalization: TextCapitalization.characters,
-                      ),
-                      const SizedBox(height: 20),
-
-                      const Text(
-                        'Fuel Type',
-                        style: TextStyle(
-                          color: AppColors.textSecondary,
-                          fontSize: 12,
+                          fontSize: 11,
                           fontWeight: FontWeight.w600,
+                          letterSpacing: 1.0,
                         ),
                       ),
-                      const SizedBox(height: 8),
-                      Row(
-                        children: _fuelTypes.map((fuel) {
-                          final isSelected = _selectedFuelType == fuel;
-                          return Expanded(
-                            child: Padding(
-                              padding:
-                                  const EdgeInsets.symmetric(horizontal: 3),
-                              child: InkWell(
-                                onTap: () =>
-                                    setState(() => _selectedFuelType = fuel),
-                                borderRadius: BorderRadius.circular(14),
-                                child: Container(
-                                  height: 42,
-                                  decoration: BoxDecoration(
-                                    color: isSelected
-                                        ? AppColors.whitePrimary
-                                        : AppColors.surfaceElevated,
-                                    borderRadius: BorderRadius.circular(14),
-                                    border: Border.all(
+                      const SizedBox(width: 8),
+                    ],
+                  ),
+                ),
+
+                // Scrollable Form Fields
+                Expanded(
+                  child: SingleChildScrollView(
+                    physics: const BouncingScrollPhysics(),
+                    padding: const EdgeInsets.symmetric(horizontal: 24),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const SizedBox(height: 8),
+                        const Text(
+                          'Set Up Your Vehicle',
+                          style: TextStyle(
+                            fontFamily: 'sans-serif',
+                            color: AppColors.whitePrimary,
+                            fontSize: 26,
+                            fontWeight: FontWeight.w800,
+                            letterSpacing: -0.5,
+                          ),
+                        ),
+                        const SizedBox(height: 6),
+                        const Text(
+                          'Add your first vehicle to manage repair checkups, costs, and document renewals.',
+                          style: TextStyle(
+                            color: AppColors.textMuted,
+                            fontSize: 13,
+                            height: 1.4,
+                          ),
+                        ),
+                        const SizedBox(height: 24),
+
+                        _buildInputField(
+                          controller: _emailController,
+                          label: 'Google Account (Email)',
+                          hint: '',
+                          readOnly: true,
+                        ),
+                        const SizedBox(height: 16),
+
+                        _buildInputField(
+                          controller: _nameController,
+                          label: 'Owner Full Name',
+                          hint: 'Enter your full name',
+                          errorText: _nameError,
+                          onChanged: (_) {
+                            if (_nameError != null) {
+                              setState(() => _nameError = null);
+                            }
+                          },
+                        ),
+                        const SizedBox(height: 16),
+
+                        _buildInputField(
+                          controller: _vehicleNameController,
+                          label: 'Car Name & Model',
+                          hint: 'e.g. Honda City, Hyundai Creta',
+                          errorText: _vehicleNameError,
+                          onChanged: (_) {
+                            if (_vehicleNameError != null) {
+                              setState(() => _vehicleNameError = null);
+                            }
+                          },
+                        ),
+                        const SizedBox(height: 16),
+
+                        _buildInputField(
+                          controller: _regController,
+                          label: 'Registration Number (Optional)',
+                          hint: 'e.g. MH01AB1234',
+                          textCapitalization: TextCapitalization.characters,
+                          errorText: _regError,
+                          onChanged: (_) {
+                            if (_regError != null) {
+                              setState(() => _regError = null);
+                            }
+                          },
+                        ),
+                        const SizedBox(height: 20),
+
+                        const Text(
+                          'Fuel Type',
+                          style: TextStyle(
+                            color: AppColors.textSecondary,
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                        const SizedBox(height: 8),
+                        Row(
+                          children: _fuelTypes.map((fuel) {
+                            final isSelected = _selectedFuelType == fuel;
+                            return Expanded(
+                              child: Padding(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 3,
+                                ),
+                                child: InkWell(
+                                  onTap: () =>
+                                      setState(() => _selectedFuelType = fuel),
+                                  borderRadius: BorderRadius.circular(14),
+                                  child: Container(
+                                    height: 42,
+                                    decoration: BoxDecoration(
                                       color: isSelected
                                           ? AppColors.whitePrimary
-                                          : AppColors.surfaceElevatedBorder,
+                                          : AppColors.surfaceElevated,
+                                      borderRadius: BorderRadius.circular(14),
+                                      border: Border.all(
+                                        color: isSelected
+                                            ? AppColors.whitePrimary
+                                            : AppColors.surfaceElevatedBorder,
+                                      ),
                                     ),
-                                  ),
-                                  alignment: Alignment.center,
-                                  child: Text(
-                                    fuel,
-                                    style: TextStyle(
-                                      color: isSelected
-                                          ? AppColors.textDark
-                                          : AppColors.textSecondary,
-                                      fontSize: 12.5,
-                                      fontWeight: FontWeight.w700,
+                                    alignment: Alignment.center,
+                                    child: Text(
+                                      fuel,
+                                      style: TextStyle(
+                                        color: isSelected
+                                            ? AppColors.textDark
+                                            : AppColors.textSecondary,
+                                        fontSize: 12.5,
+                                        fontWeight: FontWeight.w700,
+                                      ),
                                     ),
                                   ),
                                 ),
                               ),
+                            );
+                          }).toList(),
+                        ),
+                        const SizedBox(height: 32),
+                      ],
+                    ),
+                  ),
+                ),
+
+                // Bottom CTA
+                Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 24,
+                    vertical: 18,
+                  ),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      if (_submitError != null) ...[
+                        Text(
+                          _submitError!,
+                          style: const TextStyle(
+                            color: AppColors.textSecondary,
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.w500,
+                          ),
+                        ),
+                        const SizedBox(height: 10),
+                      ],
+                      SizedBox(
+                        width: double.infinity,
+                        height: 52,
+                        child: ElevatedButton(
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: AppColors.whitePrimary,
+                            foregroundColor: AppColors.textDark,
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(16),
                             ),
-                          );
-                        }).toList(),
+                            elevation: 0,
+                          ),
+                          onPressed: _isSubmitting
+                              ? null
+                              : _completeSetupAndEnter,
+                          child: _isSubmitting
+                              ? const SizedBox(
+                                  width: 22,
+                                  height: 22,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2.2,
+                                    color: AppColors.textDark,
+                                  ),
+                                )
+                              : const Text(
+                                  'Continue',
+                                  style: TextStyle(
+                                    fontSize: 15,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                        ),
                       ),
-                      const SizedBox(height: 32),
                     ],
                   ),
                 ),
-              ),
-
-              // Bottom CTA
-              Padding(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 24, vertical: 18),
-                child: SizedBox(
-                  width: double.infinity,
-                  height: 52,
-                  child: ElevatedButton(
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: AppColors.whitePrimary,
-                      foregroundColor: AppColors.textDark,
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(16),
-                      ),
-                      elevation: 0,
-                    ),
-                    onPressed: _isSubmitting ? null : _completeSetupAndEnter,
-                    child: _isSubmitting
-                        ? const SizedBox(
-                            width: 22,
-                            height: 22,
-                            child: CircularProgressIndicator(
-                              strokeWidth: 2.2,
-                              color: AppColors.textDark,
-                            ),
-                          )
-                        : const Text(
-                            'Continue',
-                            style: TextStyle(
-                              fontSize: 15,
-                              fontWeight: FontWeight.w700,
-                            ),
-                          ),
-                  ),
-                ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ),
@@ -331,7 +407,10 @@ class _OnboardingDetailsScreenState extends State<OnboardingDetailsScreen> {
     required String hint,
     bool readOnly = false,
     TextCapitalization textCapitalization = TextCapitalization.words,
+    String? errorText,
+    ValueChanged<String>? onChanged,
   }) {
+    final hasError = errorText != null && errorText.isNotEmpty;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -351,9 +430,11 @@ class _OnboardingDetailsScreenState extends State<OnboardingDetailsScreen> {
             color: AppColors.surfaceCard,
             borderRadius: BorderRadius.circular(14),
             border: Border.all(
-              color: readOnly
-                  ? AppColors.surfaceElevatedBorder
-                  : AppColors.surfaceCardBorder,
+              color: hasError
+                  ? AppColors.statusRedBadgeBorder
+                  : (readOnly
+                        ? AppColors.surfaceElevatedBorder
+                        : AppColors.surfaceCardBorder),
             ),
           ),
           child: Row(
@@ -363,6 +444,7 @@ class _OnboardingDetailsScreenState extends State<OnboardingDetailsScreen> {
                   controller: controller,
                   readOnly: readOnly,
                   textCapitalization: textCapitalization,
+                  onChanged: onChanged,
                   style: TextStyle(
                     color: readOnly
                         ? AppColors.textSecondary
@@ -392,6 +474,17 @@ class _OnboardingDetailsScreenState extends State<OnboardingDetailsScreen> {
             ],
           ),
         ),
+        if (hasError) ...[
+          const SizedBox(height: 5),
+          Text(
+            errorText,
+            style: const TextStyle(
+              color: AppColors.statusRed,
+              fontSize: 11.5,
+              fontWeight: FontWeight.w500,
+            ),
+          ),
+        ],
       ],
     );
   }

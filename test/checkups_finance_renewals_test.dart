@@ -116,6 +116,7 @@ void main() {
       );
 
       expect(find.text('Hi, Aarav'), findsOneWidget);
+      expect(find.byType(PageView), findsOneWidget);
       expect(find.text('Engine Mount Inspection'), findsOneWidget);
       expect(find.text('₹ 1,450'), findsOneWidget);
       expect(find.text('20 days left'), findsOneWidget);
@@ -129,6 +130,55 @@ void main() {
       await tester.tap(find.text('Complete'));
       await tester.pump();
       expect(completedTarget?.id, 'r1');
+    });
+
+    testWidgets('HomeBannerCarousel is contained and image-only',
+        (WidgetTester tester) async {
+      final vehicle = Vehicle(
+        id: 'v1',
+        name: 'Honda City',
+        registrationNumber: 'MH01AB1234',
+        fuelType: 'Petrol',
+      );
+      final owner = Owner(fullName: 'Aarav Patel', email: 'aarav@example.com');
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: HomeScreen(
+              vehicle: vehicle,
+              owner: owner,
+              vehicles: [vehicle],
+              reminders: const [],
+              expenses: const [],
+              onNavigateTab: (_) {},
+              onOpenVehicleSelector: () {},
+              onAddVehicle: () {},
+              onAddReminder: () {},
+              onCompleteReminder: (_) {},
+              onLogExpense: () {},
+              onEditPuc: () {},
+              onEditInsurance: () {},
+              onEditDl: () {},
+            ),
+          ),
+        ),
+      );
+
+      final bannerFinder = find.byType(PageView);
+      final screenWidth = tester.getSize(find.byType(Scaffold)).width;
+      expect(tester.getSize(bannerFinder).width, closeTo(screenWidth - 42, 4));
+      expect(
+        find.descendant(of: bannerFinder, matching: find.byType(Text)),
+        findsNothing,
+      );
+
+      await tester.drag(bannerFinder, const Offset(-400, 0));
+      await tester.pumpAndSettle();
+      expect(
+        find.descendant(of: bannerFinder, matching: find.byType(Image)),
+        findsOneWidget,
+      );
     });
 
     testWidgets('MaintenanceScreen switches cleanly between Checkups and Monthly Report',

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import '../../core/navigation/fade_route.dart';
 import '../../core/services/auth_service.dart';
 import '../../core/theme/app_colors.dart';
 import '../screens/auth/sign_in_screen.dart';
@@ -55,11 +56,9 @@ class SignOutSection extends StatelessWidget {
               await AuthService.instance.signOut();
               if (!context.mounted) return;
               Navigator.of(context, rootNavigator: true).pushAndRemoveUntil(
-                PageRouteBuilder(
-                  transitionDuration: const Duration(milliseconds: 500),
-                  pageBuilder: (context, anim, secAnim) => const SignInScreen(),
-                  transitionsBuilder: (context, anim, secAnim, child) =>
-                      FadeTransition(opacity: anim, child: child),
+                FadePageRoute(
+                  duration: const Duration(milliseconds: 420),
+                  builder: (context) => const SignInScreen(),
                 ),
                 (route) => false,
               );

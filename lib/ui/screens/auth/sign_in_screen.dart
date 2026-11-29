@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import '../../../core/navigation/fade_route.dart';
 import '../../../core/services/auth_service.dart';
 import '../../../core/theme/app_colors.dart';
 import '../main_screen.dart';
@@ -41,8 +42,10 @@ class _SignInScreenState extends State<SignInScreen> {
       debugPrint('Google Sign-In note: $e');
       setState(() => _isGoogleLoading = false);
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('Google Sign-In: $e'),
+        const SnackBar(
+          content: Text(
+            'Could not sign in with Google. Please check your connection and try again.',
+          ),
           backgroundColor: AppColors.surfaceElevated,
           behavior: SnackBarBehavior.floating,
         ),
@@ -60,31 +63,25 @@ class _SignInScreenState extends State<SignInScreen> {
     if (userData.vehicle != null && userData.owner != null) {
       // Returning user: go straight to the app without collecting data again!
       Navigator.of(context).pushAndRemoveUntil(
-        PageRouteBuilder(
-          transitionDuration: const Duration(milliseconds: 500),
-          pageBuilder: (context, anim, secAnim) => MainScreen(
+        FadePageRoute(
+          duration: const Duration(milliseconds: 420),
+          builder: (context) => MainScreen(
             initialVehicle: userData.vehicle,
             initialOwner: userData.owner,
             allVehicles: userData.allVehicles,
           ),
-          transitionsBuilder: (context, anim, secAnim, child) {
-            return FadeTransition(opacity: anim, child: child);
-          },
         ),
         (route) => false,
       );
     } else {
       // First-time user: collect basic details
       Navigator.of(context).push(
-        PageRouteBuilder(
-          transitionDuration: const Duration(milliseconds: 400),
-          pageBuilder: (context, anim, secAnim) => OnboardingDetailsScreen(
+        FadePageRoute(
+          duration: const Duration(milliseconds: 360),
+          builder: (context) => OnboardingDetailsScreen(
             initialEmail: email,
             initialName: displayName,
           ),
-          transitionsBuilder: (context, anim, secAnim, child) {
-            return FadeTransition(opacity: anim, child: child);
-          },
         ),
       );
     }

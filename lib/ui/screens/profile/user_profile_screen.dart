@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import '../../../core/models/vehicle_model.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/utils/date_helpers.dart';
+import '../../widgets/delete_account_button.dart';
 import '../../widgets/sign_out_section.dart';
 
 /// Tab 3: Minimal User Profile, Multi-Vehicle Garage Switcher & Sign Out.
@@ -15,6 +16,7 @@ class UserProfileScreen extends StatelessWidget {
   final VoidCallback onAddVehicle;
   final VoidCallback onEditOwnerName;
   final VoidCallback onEditDl;
+  final Future<void> Function()? onDeleteAccount;
 
   const UserProfileScreen({
     super.key,
@@ -25,6 +27,7 @@ class UserProfileScreen extends StatelessWidget {
     required this.onAddVehicle,
     required this.onEditOwnerName,
     required this.onEditDl,
+    this.onDeleteAccount,
   });
 
   String _initialsFromName(String name) {
@@ -115,6 +118,8 @@ class UserProfileScreen extends StatelessWidget {
                   ],
                 ),
               ),
+              const SizedBox(width: 8),
+              DeleteAccountButton(onDeleteAccount: onDeleteAccount),
             ],
           ),
 
@@ -152,20 +157,29 @@ class UserProfileScreen extends StatelessWidget {
                           fontSize: 13,
                         ),
                       ),
-                      Row(
-                        children: [
-                          Text(
-                            displayName,
-                            style: const TextStyle(
-                              color: AppColors.textPrimary,
-                              fontSize: 13.5,
-                              fontWeight: FontWeight.w600,
+                      const SizedBox(width: 12),
+                      Flexible(
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Flexible(
+                              child: Text(
+                                displayName,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                textAlign: TextAlign.end,
+                                style: const TextStyle(
+                                  color: AppColors.textPrimary,
+                                  fontSize: 13.5,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
                             ),
-                          ),
-                          const SizedBox(width: 6),
-                          const Icon(Icons.edit_outlined,
-                              color: AppColors.textMuted, size: 14),
-                        ],
+                            const SizedBox(width: 6),
+                            const Icon(Icons.edit_outlined,
+                                color: AppColors.textMuted, size: 14),
+                          ],
+                        ),
                       ),
                     ],
                   ),

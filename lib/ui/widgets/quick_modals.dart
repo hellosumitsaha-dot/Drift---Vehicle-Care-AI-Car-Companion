@@ -1085,51 +1085,76 @@ class QuickModals {
     required ValueChanged<String> onSave,
   }) {
     final controller = TextEditingController(text: currentName);
+    String? errorMsg;
     showDialog(
       context: context,
-      builder: (ctx) => AlertDialog(
-        backgroundColor: AppColors.surfaceCard,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-        title: const Text(
-          'Edit Name',
-          style: TextStyle(
-              color: AppColors.textPrimary,
-              fontSize: 17,
-              fontWeight: FontWeight.w700),
-        ),
-        content: TextField(
-          controller: controller,
-          autofocus: true,
-          textCapitalization: TextCapitalization.words,
-          style: const TextStyle(color: AppColors.textPrimary, fontSize: 14),
-          cursorColor: AppColors.whitePrimary,
-          decoration: const InputDecoration(
-            hintText: 'Your full name',
-            hintStyle: TextStyle(color: AppColors.textMuted),
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDialogState) => AlertDialog(
+          backgroundColor: AppColors.surfaceCard,
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+          title: const Text(
+            'Edit Name',
+            style: TextStyle(
+                color: AppColors.textPrimary,
+                fontSize: 17,
+                fontWeight: FontWeight.w700),
           ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: const Text('Cancel',
-                style: TextStyle(color: AppColors.textMuted)),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              TextField(
+                controller: controller,
+                autofocus: true,
+                textCapitalization: TextCapitalization.words,
+                onChanged: (_) {
+                  if (errorMsg != null) setDialogState(() => errorMsg = null);
+                },
+                style:
+                    const TextStyle(color: AppColors.textPrimary, fontSize: 14),
+                cursorColor: AppColors.whitePrimary,
+                decoration: const InputDecoration(
+                  hintText: 'Your full name',
+                  hintStyle: TextStyle(color: AppColors.textMuted),
+                ),
+              ),
+              if (errorMsg != null) ...[
+                const SizedBox(height: 8),
+                Text(
+                  errorMsg!,
+                  style: const TextStyle(
+                    color: AppColors.statusRed,
+                    fontSize: 12,
+                  ),
+                ),
+              ],
+            ],
           ),
-          ElevatedButton(
-            style: ElevatedButton.styleFrom(
-              backgroundColor: AppColors.whitePrimary,
-              foregroundColor: AppColors.textDark,
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: const Text('Cancel',
+                  style: TextStyle(color: AppColors.textMuted)),
             ),
-            onPressed: () {
-              final next = controller.text.trim();
-              if (next.isNotEmpty) {
+            ElevatedButton(
+              style: ElevatedButton.styleFrom(
+                backgroundColor: AppColors.whitePrimary,
+                foregroundColor: AppColors.textDark,
+              ),
+              onPressed: () {
+                final next = controller.text.trim();
+                if (next.isEmpty) {
+                  setDialogState(() => errorMsg = 'Please enter your name.');
+                  return;
+                }
                 onSave(next);
-              }
-              Navigator.pop(ctx);
-            },
-            child: const Text('Save',
-                style: TextStyle(fontWeight: FontWeight.w700)),
-          ),
-        ],
+                Navigator.pop(ctx);
+              },
+              child: const Text('Save',
+                  style: TextStyle(fontWeight: FontWeight.w700)),
+            ),
+          ],
+        ),
       ),
     );
   }

@@ -4,11 +4,11 @@ import 'core/theme/app_theme.dart';
 import 'core/services/auth_service.dart';
 import 'ui/screens/auth/splash_screen.dart';
 
-Future<void> main() async {
+void main() {
   WidgetsFlutterBinding.ensureInitialized();
 
-  // Initialize Supabase & Auth
-  await AuthService.initialize();
+  // Initialize Supabase & Auth concurrently while native splash shows
+  AuthService.startInitialization();
 
   // Edge-to-edge transparent system bars for OLED immersion
   SystemChrome.setSystemUIOverlayStyle(
@@ -29,7 +29,7 @@ class DriftApp extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
-      title: 'Drift Vehicle Care',
+      title: 'Drift',
       debugShowCheckedModeBanner: false,
       theme: AppTheme.darkTheme,
       home: const SplashScreen(),

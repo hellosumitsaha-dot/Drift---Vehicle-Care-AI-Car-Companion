@@ -3,6 +3,7 @@ import '../../../core/models/vehicle_model.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/utils/date_helpers.dart';
 import '../../../core/utils/finance_report_helper.dart';
+import '../../widgets/home_banner_carousel.dart';
 
 /// Minimal Home screen showing:
 /// - Selected vehicle switcher (clean, zero dummy imagery)
@@ -77,15 +78,20 @@ class HomeScreen extends StatelessWidget {
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             crossAxisAlignment: CrossAxisAlignment.center,
             children: [
-              Text(
-                'Hi, $firstName',
-                style: const TextStyle(
-                  color: AppColors.textPrimary,
-                  fontSize: 24,
-                  fontWeight: FontWeight.w800,
-                  letterSpacing: -0.5,
+              Expanded(
+                child: Text(
+                  'Hi, $firstName',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    color: AppColors.textPrimary,
+                    fontSize: 24,
+                    fontWeight: FontWeight.w800,
+                    letterSpacing: -0.5,
+                  ),
                 ),
               ),
+              const SizedBox(width: 12),
               InkWell(
                 onTap: vehicles.isEmpty ? onAddVehicle : onOpenVehicleSelector,
                 borderRadius: BorderRadius.circular(14),
@@ -129,7 +135,12 @@ class HomeScreen extends StatelessWidget {
             ],
           ),
 
-          const SizedBox(height: 18),
+          const SizedBox(height: 16),
+
+          // 2. CONTAINED TOP IMAGE CAROUSEL
+          const HomeBannerCarousel(),
+
+          const SizedBox(height: 16),
 
           if (vehicle.isEmpty) ...[
             _buildEmptyVehicleCard(),
