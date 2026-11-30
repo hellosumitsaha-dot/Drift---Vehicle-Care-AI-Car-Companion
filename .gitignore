@@ -22,4 +22,13 @@
 # Exclude personal local documents
 slider_main/*.pdf
 
+# Android signing (never commit)
+android/key.properties
+*.jks
+*.keystore
+
+# Legacy native build output
+/legacy_native/app/build/
+/legacy_native/local.properties
+
 
